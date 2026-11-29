@@ -8,7 +8,7 @@ import UserNotifications
 final class UserNotificationPoster: NSObject, NotificationPosting, UNUserNotificationCenterDelegate {
     var onOpenSession: ((SessionID) -> Void)?
 
-    private let logger = Logger(subsystem: "com.ericyuan.ClaudeMonitor", category: "notifications")
+    private let logger = Logger(category: "notifications")
 
     func requestAuthorization() {
         let logger = logger

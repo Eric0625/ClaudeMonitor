@@ -8,6 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 notary_profile="${NOTARY_PROFILE:-notary-profile}"
+# Same as the uninstall and zap stanzas in scripts/claude-monitor.rb.template.
+bundle_id="com.ericyuan.ClaudeMonitor"
 out="build/release"
 app="$out/export/ClaudeMonitor.app"
 
@@ -74,6 +76,9 @@ built_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' 
 build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
 [[ "$built_version" == "$version" ]] \
   || fail "the app has version $built_version, but project.yml has $version. Run xcodegen generate."
+built_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+[[ "$built_id" == "$bundle_id" ]] \
+  || fail "the app has the bundle ID $built_id, but the cask expects $bundle_id. Check the Release settings in project.yml."
 echo "Version $version ($build)"
 
 minimum_macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")"

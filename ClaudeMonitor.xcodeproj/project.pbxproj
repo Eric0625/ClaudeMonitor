@@ -18,6 +18,7 @@
 		A70A57C80782DC60A68623DC /* StatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64C4829F289664FC8CED2F5C /* StatusItemController.swift */; };
 		ACF037F8F7A9003815B98957 /* SessionOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABCD21A261F8731E82CCC9CC /* SessionOpener.swift */; };
 		C697AA93575BEE340AB23212 /* UserNotificationPoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 403CD5E04D77B4DC03B52B3A /* UserNotificationPoster.swift */; };
+		D08E4A7F990FFFCC9728DDB0 /* Logger+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE302E992261172E3AD06125 /* Logger+App.swift */; };
 		D7FCD950BF90744E8DF2CB3E /* ClaudeMonitorCore in Frameworks */ = {isa = PBXBuildFile; productRef = AD90448E95CFA414D02BF11B /* ClaudeMonitorCore */; };
 /* End PBXBuildFile section */
 
@@ -34,6 +35,7 @@
 		A34018D2A408C49808727A3B /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
 		ABCD21A261F8731E82CCC9CC /* SessionOpener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionOpener.swift; sourceTree = "<group>"; };
 		ADF71ABBA1D5735981CACE54 /* OnboardingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingWindow.swift; sourceTree = "<group>"; };
+		BE302E992261172E3AD06125 /* Logger+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Logger+App.swift"; sourceTree = "<group>"; };
 		C6DF40CD29F9E735CED443FA /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -80,6 +82,7 @@
 				4B8BFEBA39016F0EF23A100C /* AppDelegate.swift */,
 				2255194FB20EED7B7DC78E7F /* Assets.xcassets */,
 				A34018D2A408C49808727A3B /* LaunchAtLogin.swift */,
+				BE302E992261172E3AD06125 /* Logger+App.swift */,
 				C6DF40CD29F9E735CED443FA /* main.swift */,
 				ADF71ABBA1D5735981CACE54 /* OnboardingWindow.swift */,
 				ABCD21A261F8731E82CCC9CC /* SessionOpener.swift */,
@@ -122,7 +125,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					1BA94E0C01D277A3D97D540D = {
 						DevelopmentTeam = WS7X3S9H5W;
@@ -170,6 +173,7 @@
 			files = (
 				691E30130D8277DF3FDC9EF1 /* AppDelegate.swift in Sources */,
 				4AF5A07F777D62D0A06093CB /* LaunchAtLogin.swift in Sources */,
+				D08E4A7F990FFFCC9728DDB0 /* Logger+App.swift in Sources */,
 				7D3AC79591DF7E92FCC15C31 /* OnboardingWindow.swift in Sources */,
 				ACF037F8F7A9003815B98957 /* SessionOpener.swift in Sources */,
 				1045BC8F854431817C584E70 /* SessionPanelController.swift in Sources */,
@@ -252,14 +256,14 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Claude Monitor";
+				INFOPLIST_KEY_CFBundleDisplayName = "Claude Monitor Dev";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_LSUIElement = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.ericyuan.ClaudeMonitor;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ericyuan.ClaudeMonitor.debug;
 				PRODUCT_NAME = ClaudeMonitor;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;

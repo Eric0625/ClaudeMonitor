@@ -61,7 +61,7 @@ To also remove the settings of the app, add `--zap`.
 
 - macOS 14 or later.
 - Xcode 27.2 with Swift 6.4. The project was not tested with other versions.
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46, only if you change `project.yml`. The project was not tested with other versions.
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.49, only if you change `project.yml`. The project was not tested with other versions.
 
 ## Build and run
 
@@ -85,12 +85,39 @@ xcodebuild -project ClaudeMonitor.xcodeproj -scheme ClaudeMonitor -configuration
 open build/DerivedData/Build/Products/Debug/ClaudeMonitor.app
 ```
 
+### Debug build beside the installed app
+
+The Debug configuration makes a separate app, "Claude Monitor Dev", with the bundle ID `com.ericyuan.ClaudeMonitor.debug`. The Release configuration makes the published app, "Claude Monitor", with the bundle ID `com.ericyuan.ClaudeMonitor`.
+
+Thus you can run a Debug build while the app that you installed with Homebrew runs. Each app has its own:
+
+- Notification permission, and its own item in **System Settings > Notifications**.
+- **Launch at Login** setting.
+- Settings file in `~/Library/Preferences`.
+- Log subsystem.
+
+The first time that you start a Debug build, it shows the welcome window and asks for permission to show notifications.
+
+When the two apps run, the menu bar shows two icons that look the same, and each completed turn shows two notifications. To stop the notifications of the Debug build, turn off Claude Monitor Dev in **System Settings > Notifications**. Or quit the installed app while you debug:
+
+```bash
+osascript -e 'tell application id "com.ericyuan.ClaudeMonitor" to quit'
+```
+
+To see the log of the Debug build:
+
+```bash
+log stream --predicate 'subsystem == "com.ericyuan.ClaudeMonitor.debug"' --level debug
+```
+
+To see the log of the installed app, use the subsystem `com.ericyuan.ClaudeMonitor`. The installed app uses the hardened runtime without the debugger entitlement, thus you cannot attach a debugger to it. Its crash reports are in `~/Library/Logs/DiagnosticReports`.
+
 ### Signing
 
-`project.yml` sets the development team `WS7X3S9H5W`, automatic signing, and the bundle ID `com.ericyuan.ClaudeMonitor`. A bundle ID belongs to one team only. To use a different team:
+`project.yml` sets the development team `WS7X3S9H5W`, automatic signing, and the bundle IDs `com.ericyuan.ClaudeMonitor` (Release) and `com.ericyuan.ClaudeMonitor.debug` (Debug). A bundle ID belongs to one team only. To use a different team:
 
 1. Change `DEVELOPMENT_TEAM` in `project.yml` and `teamID` in `scripts/ExportOptions.plist`.
-2. Change `bundleIdPrefix` and `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` to a bundle ID that your team owns.
+2. Change `bundleIdPrefix` and the two `PRODUCT_BUNDLE_IDENTIFIER` values in `project.yml` to bundle IDs that your team owns. Change the Release bundle ID also in `bundle_id` in `scripts/release.sh` and in `scripts/claude-monitor.rb.template`.
 3. Generate the project again.
 
 ## Run the tests
@@ -268,6 +295,7 @@ To publish version 1.1.0, for example:
    The script also stops when a check fails, for example in these conditions:
 
    - The version of the built app is not the version in `project.yml`. This occurs when you did not generate the project again.
+   - The bundle ID of the built app is not `com.ericyuan.ClaudeMonitor`, the bundle ID in the cask.
    - The script has no Homebrew symbol for the `LSMinimumSystemVersion` of the app. Add the symbol to `scripts/release.sh`.
    - The notary service rejects the app, or the signature, the stapled ticket, or Gatekeeper fails a check.
 
@@ -373,6 +401,7 @@ Files in `App/`:
 | `SessionOpener.swift` | Opens a session in the Claude app. |
 | `LaunchAtLogin.swift` | The **Launch at Login** setting. |
 | `OnboardingWindow.swift` | The welcome window. |
+| `Logger+App.swift` | A `Logger` with the bundle ID as its subsystem. |
 
 Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
 

@@ -9,7 +9,7 @@ import ServiceManagement
 final class LaunchAtLogin {
     private(set) var isEnabled = SMAppService.mainApp.status == .enabled
 
-    @ObservationIgnored private let logger = Logger(subsystem: "com.ericyuan.ClaudeMonitor", category: "launch-at-login")
+    @ObservationIgnored private let logger = Logger(category: "launch-at-login")
 
     func setEnabled(_ enabled: Bool) {
         do {

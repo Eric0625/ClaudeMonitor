@@ -34,6 +34,11 @@ targets:
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        # Separate app, so that a Debug build can run beside the installed app.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.ericyuan.ClaudeMonitor.debug
+          INFOPLIST_KEY_CFBundleDisplayName: Claude Monitor Dev
 schemes:
   ClaudeMonitor:
     build:
