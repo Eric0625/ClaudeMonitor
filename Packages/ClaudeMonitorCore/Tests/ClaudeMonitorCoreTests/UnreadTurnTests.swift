@@ -145,14 +145,21 @@ struct UnreadTurnTests {
         harness.monitor.panelState.recentlyFinished.first { $0.sessionID == id }?.isUnread
     }
 
+    private func refresh(_ harness: MonitorHarness, times: Int) {
+        for _ in 0..<times {
+            harness.refresh()
+        }
+    }
+
     @Test func returningToClaudeWithSessionStillFocusedMarksTurnReadAfterDwell() throws {
         let harness = try harnessWithTwoUnreadSessions()
 
         harness.isClaudeFrontmost = true
         harness.refresh()
+        refresh(harness, times: 6)
         #expect(isUnread(harness, busyID) == true)
 
-        harness.refresh(advancingClockBy: 7)
+        harness.refresh()
 
         #expect(isUnread(harness, busyID) == false)
         #expect(isUnread(harness, otherID) == true)
@@ -162,15 +169,73 @@ struct UnreadTurnTests {
         let harness = try harnessWithTwoUnreadSessions()
 
         harness.isClaudeFrontmost = true
-        harness.refresh()
-        harness.refresh(advancingClockBy: 4)
+        refresh(harness, times: 5)
         harness.isClaudeFrontmost = false
         harness.refresh()
         harness.isClaudeFrontmost = true
-        harness.refresh()
-        harness.refresh(advancingClockBy: 4)
+        refresh(harness, times: 5)
 
         #expect(isUnread(harness, busyID) == true)
+    }
+
+    @Test func refreshGapRestartsDwell() throws {
+        let harness = try harnessWithTwoUnreadSessions()
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        harness.refresh(advancingClockBy: 30)
+        refresh(harness, times: 6)
+        #expect(isUnread(harness, busyID) == true)
+
+        harness.refresh()
+
+        #expect(isUnread(harness, busyID) == false)
+    }
+
+    @Test func clockMovingBackRestartsDwell() throws {
+        let harness = try harnessWithTwoUnreadSessions()
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        harness.refresh(advancingClockBy: -3600)
+        refresh(harness, times: 7)
+
+        #expect(isUnread(harness, busyID) == false)
+    }
+
+    @Test func shownSessionWithoutLiveProcessKeepsOtherSessionUnread() throws {
+        let harness = try harnessWithTwoUnreadSessions()
+        try harness.folder.removeSession(pid: 100)
+        harness.refresh()
+
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 10)
+
+        #expect(isUnread(harness, otherID) == true)
+        #expect(isUnread(harness, busyID) == false)
+    }
+
+    /// The focus write of B lands just after a read of its file.
+    @Test func focusWriteJustAfterMetadataReadKeepsPreviouslyShownSessionUnread() throws {
+        let harness = try harnessWithTwoUnreadSessions(metadataReloadInterval: 5)
+        harness.refresh(advancingClockBy: 6)
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-20), "lastActivityAt": Fixture.epochMilliseconds(97)]
+        )
+        harness.refresh(advancingClockBy: 1.0625)
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(300)]
+        )
+        harness.refresh(advancingClockBy: 0.9375)
+        refresh(harness, times: 10)
+
+        #expect(isUnread(harness, busyID) == true)
+        #expect(isUnread(harness, otherID) == false)
     }
 
     @Test func openingOtherSessionFromPanelKeepsPreviouslyShownSessionUnread() throws {

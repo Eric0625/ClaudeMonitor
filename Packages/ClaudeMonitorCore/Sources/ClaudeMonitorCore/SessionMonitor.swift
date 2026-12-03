@@ -15,8 +15,9 @@ public final class SessionMonitor {
         public var metadataReloadInterval: TimeInterval
         /// The time that Claude must stay in front with the same focused session before the latest turn of that session is read.
         ///
-        /// Keep it longer than `metadataReloadInterval` plus the delay before Claude writes `lastFocusedAt`.
-        /// A shorter time can mark a session read that Claude showed only until the metadata of a newly opened session arrived.
+        /// A new focus can stay hidden for `metadataReloadInterval` after Claude writes it.
+        /// Thus this time minus `metadataReloadInterval` must be longer than the delay before Claude writes `lastFocusedAt`.
+        /// If it is not, a session that Claude showed only until the new focus arrived can become read.
         public var focusDwellInterval: TimeInterval
 
         public init(
@@ -54,8 +55,17 @@ public final class SessionMonitor {
     @ObservationIgnored private var formatSupport = SessionFormatSupport.supported
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
-    /// The focused session while Claude is in front, and the first refresh that found it.
-    @ObservationIgnored private var focusStreak: (id: SessionID, since: Date)?
+    @ObservationIgnored private var focusStreak: FocusStreak?
+
+    /// The focused session while Claude is in front.
+    private struct FocusStreak {
+        var id: SessionID
+        var since: Date
+        var lastRefreshAt: Date
+    }
+
+    /// A longer gap, such as sleep, can hide a focus change.
+    private static let maxFocusRefreshGap: TimeInterval = 3
 
     public init(
         configuration: Configuration,
@@ -138,10 +148,15 @@ public final class SessionMonitor {
             return
         }
         let now = now()
-        guard let streak = focusStreak, streak.id == focusedID else {
-            focusStreak = (focusedID, now)
+        guard
+            let streak = focusStreak,
+            streak.id == focusedID,
+            (0...Self.maxFocusRefreshGap).contains(now.timeIntervalSince(streak.lastRefreshAt))
+        else {
+            focusStreak = FocusStreak(id: focusedID, since: now, lastRefreshAt: now)
             return
         }
+        focusStreak?.lastRefreshAt = now
         guard
             now.timeIntervalSince(streak.since) >= focusDwellInterval,
             let turn = store.recentTurns.first(where: { $0.sessionID == focusedID })
@@ -151,9 +166,11 @@ public final class SessionMonitor {
         viewedTurnEnds[focusedID] = turn.endedAt
     }
 
-    /// The live session with the newest `lastFocusedAt`.
+    /// The live or recently finished session with the newest `lastFocusedAt`.
+    ///
+    /// Claude can show a session whose process stopped.
     private func focusedSessionID() -> SessionID? {
-        store.sessions.keys
+        Set(store.sessions.keys).union(store.recentTurns.map(\.sessionID))
             .compactMap { id in metadataReader.metadata(for: id)?.lastFocusedAt.map { (id, $0) } }
             .max { $0.1 < $1.1 }?
             .0
