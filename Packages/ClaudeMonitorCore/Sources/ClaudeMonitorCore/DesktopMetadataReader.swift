@@ -58,12 +58,21 @@ public final class DesktopMetadataReader {
     }
 
     public func metadata(for id: SessionID) -> DesktopSessionMetadata? {
+        metadata(for: id, reloadInterval: reloadInterval)
+    }
+
+    /// Reads a changed file again at once and ignores the reload interval.
+    public func latestMetadata(for id: SessionID) -> DesktopSessionMetadata? {
+        metadata(for: id, reloadInterval: 0)
+    }
+
+    private func metadata(for id: SessionID, reloadInterval: TimeInterval) -> DesktopSessionMetadata? {
         guard id.isDesktopSessionID else { return nil }
 
         if var cached = files[id] {
             guard let modificationDate = modificationDate(of: cached.url) else {
                 files[id] = nil
-                return locateAndRead(id)
+                return locateAndRead(id, reloadInterval: reloadInterval)
             }
             if modificationDate != cached.modificationDate, now().timeIntervalSince(cached.readAt) >= reloadInterval {
                 cached.readAt = now()
@@ -75,10 +84,10 @@ public final class DesktopMetadataReader {
             }
             return cached.metadata
         }
-        return locateAndRead(id)
+        return locateAndRead(id, reloadInterval: reloadInterval)
     }
 
-    private func locateAndRead(_ id: SessionID) -> DesktopSessionMetadata? {
+    private func locateAndRead(_ id: SessionID, reloadInterval: TimeInterval) -> DesktopSessionMetadata? {
         if let missAt = lastMissAt[id], now().timeIntervalSince(missAt) < reloadInterval {
             return nil
         }

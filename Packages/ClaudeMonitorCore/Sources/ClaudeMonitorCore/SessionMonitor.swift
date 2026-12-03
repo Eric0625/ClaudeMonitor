@@ -15,9 +15,8 @@ public final class SessionMonitor {
         public var metadataReloadInterval: TimeInterval
         /// The time that Claude must stay in front with the same focused session before the latest turn of that session is read.
         ///
-        /// A new focus can stay hidden for `metadataReloadInterval` after Claude writes it.
-        /// Thus this time minus `metadataReloadInterval` must be longer than the delay before Claude writes `lastFocusedAt`.
-        /// If it is not, a session that Claude showed only until the new focus arrived can become read.
+        /// The monitor reads the latest focus again before it marks the turn.
+        /// Thus Claude showed the session for at least this time minus the delay before Claude writes `lastFocusedAt`.
         public var focusDwellInterval: TimeInterval
 
         public init(
@@ -56,6 +55,8 @@ public final class SessionMonitor {
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
     @ObservationIgnored private var focusStreak: FocusStreak?
+    /// Live sessions, and stopped sessions that still have a metadata file.
+    @ObservationIgnored private var knownSessionIDs: Set<SessionID> = []
 
     /// The focused session while Claude is in front.
     private struct FocusStreak {
@@ -94,6 +95,9 @@ public final class SessionMonitor {
     public func refresh() -> [SessionEvent] {
         let scan = reader.read()
         let events = store.apply(filter.liveSessions(from: scan.records))
+        knownSessionIDs = knownSessionIDs.union(store.sessions.keys).filter { id in
+            store.sessions[id] != nil || metadataReader.metadata(for: id) != nil
+        }
         let seenIDs = markTurnsSeenAsTheyEnded(events)
         // The user saw these turns end in Claude.
         let unseenEvents = events.filter { !seenIDs.contains($0.sessionID) }
@@ -159,19 +163,22 @@ public final class SessionMonitor {
         focusStreak?.lastRefreshAt = now
         guard
             now.timeIntervalSince(streak.since) >= focusDwellInterval,
-            let turn = store.recentTurns.first(where: { $0.sessionID == focusedID })
+            let turn = store.recentTurns.first(where: { $0.sessionID == focusedID }),
+            isUnread(turn),
+            focusedSessionID(readingLatestMetadata: true) == focusedID
         else {
             return
         }
         viewedTurnEnds[focusedID] = turn.endedAt
     }
 
-    /// The live or recently finished session with the newest `lastFocusedAt`.
-    ///
-    /// Claude can show a session whose process stopped.
-    private func focusedSessionID() -> SessionID? {
-        Set(store.sessions.keys).union(store.recentTurns.map(\.sessionID))
-            .compactMap { id in metadataReader.metadata(for: id)?.lastFocusedAt.map { (id, $0) } }
+    /// The known session with the newest `lastFocusedAt`.
+    private func focusedSessionID(readingLatestMetadata: Bool = false) -> SessionID? {
+        knownSessionIDs
+            .compactMap { id in
+                let metadata = readingLatestMetadata ? metadataReader.latestMetadata(for: id) : metadataReader.metadata(for: id)
+                return metadata?.lastFocusedAt.map { (id, $0) }
+            }
             .max { $0.1 < $1.1 }?
             .0
     }
