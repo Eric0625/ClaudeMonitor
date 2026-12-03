@@ -117,6 +117,48 @@ struct UnreadTurnTests {
         #expect(harness.notifications.posted.count == 1)
     }
 
+    @Test func returningToClaudeWithSessionStillFocusedMarksTurnRead() throws {
+        let harness = try MonitorHarness()
+        try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        harness.refresh()
+        harness.isClaudeFrontmost = false
+        try harness.completeTurn(pid: 100, from: 0, to: 95)
+        #expect(isUnread(harness) == true)
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+
+        #expect(isUnread(harness) == false)
+        #expect(harness.monitor.panelState.icon.unreadCount == 0)
+    }
+
+    @Test func returningToClaudeWithOtherSessionFocusedKeepsTurnUnread() throws {
+        let harness = try MonitorHarness()
+        let otherID = "local_other-session"
+        try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-5)]
+        )
+        harness.refresh()
+        harness.isClaudeFrontmost = false
+        try harness.completeTurn(pid: 100, from: 0, to: 95)
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+
+        #expect(isUnread(harness) == true)
+    }
+
     @Test func turnEndingInSessionNeverFocusedIsUnread() throws {
         let harness = try MonitorHarness()
         try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)

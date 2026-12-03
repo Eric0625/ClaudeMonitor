@@ -4,6 +4,10 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+### Fixed
+
+- A finished turn stayed unread when you returned to the Claude app and the app already showed that session. Now the turn is read about one second after the Claude app comes to the front.
+
 ## [1.0.0] - 2026-11-28
 
 The first release. Claude Monitor needs macOS 14 or later.

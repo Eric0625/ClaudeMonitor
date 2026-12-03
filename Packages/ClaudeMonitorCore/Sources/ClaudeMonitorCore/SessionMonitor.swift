@@ -71,7 +71,7 @@ public final class SessionMonitor {
     public func refresh() -> [SessionEvent] {
         let scan = reader.read()
         let events = store.apply(filter.liveSessions(from: scan.records))
-        let seenIDs = markTurnsSeenAsTheyEnded(events)
+        let seenIDs = turnsSeenAsTheyEnded(events, focusedID: markFocusedTurnSeen())
         // The user saw these turns end in Claude.
         let unseenEvents = events.filter { !seenIDs.contains($0.sessionID) }
         notificationService.handle(unseenEvents) { id in
@@ -100,21 +100,29 @@ public final class SessionMonitor {
         return SessionOpenTarget(sessionID: id, isArchived: metadata?.isArchived ?? false)
     }
 
-    /// A turn that ends in the session that Claude shows in front is read.
+    /// While Claude is in front, the latest turn of the session that it shows is read.
+    ///
+    /// Claude does not change `lastFocusedAt` when the user returns to the session that it already shows.
+    /// - Returns: The session whose latest turn is now read.
+    private func markFocusedTurnSeen() -> SessionID? {
+        guard
+            isClaudeFrontmost(),
+            let focusedID = focusedSessionID(),
+            let turn = store.recentTurns.first(where: { $0.sessionID == focusedID })
+        else {
+            return nil
+        }
+        viewedTurnEnds[focusedID] = turn.endedAt
+        return focusedID
+    }
+
     /// - Returns: The sessions whose turns the user saw end.
-    private func markTurnsSeenAsTheyEnded(_ events: [SessionEvent]) -> Set<SessionID> {
-        let completedIDs = events.compactMap { event -> SessionID? in
-            if case .turnCompleted = event.kind { event.sessionID } else { nil }
+    private func turnsSeenAsTheyEnded(_ events: [SessionEvent], focusedID: SessionID?) -> Set<SessionID> {
+        guard let focusedID else { return [] }
+        let endedInFocus = events.contains { event in
+            if case .turnCompleted = event.kind { event.sessionID == focusedID } else { false }
         }
-        guard !completedIDs.isEmpty, isClaudeFrontmost(), let focusedID = focusedSessionID() else { return [] }
-        var seenIDs: Set<SessionID> = []
-        for id in completedIDs where id == focusedID {
-            if let turn = store.recentTurns.first(where: { $0.sessionID == id }) {
-                viewedTurnEnds[id] = turn.endedAt
-                seenIDs.insert(id)
-            }
-        }
-        return seenIDs
+        return endedInFocus ? [focusedID] : []
     }
 
     /// The live session with the newest `lastFocusedAt`.
