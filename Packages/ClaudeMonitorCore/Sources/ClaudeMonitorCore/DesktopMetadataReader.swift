@@ -61,7 +61,7 @@ public final class DesktopMetadataReader {
         metadata(for: id, reloadInterval: reloadInterval)
     }
 
-    /// Reads a changed file again at once and ignores the reload interval.
+    /// Reads a changed or new file at once and ignores the reload interval, also after a miss.
     public func latestMetadata(for id: SessionID) -> DesktopSessionMetadata? {
         metadata(for: id, reloadInterval: 0)
     }

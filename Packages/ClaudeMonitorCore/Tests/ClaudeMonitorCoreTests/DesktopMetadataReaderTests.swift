@@ -72,6 +72,18 @@ struct DesktopMetadataReaderTests {
         #expect(reader.metadata(for: id)?.title == "Second")
     }
 
+    @Test func latestMetadataFindsFileCreatedAfterMissWithinReloadInterval() throws {
+        let folder = try FixtureFolder()
+        let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: Date.init)
+        let id = SessionID(Fixture.idleSessionID)
+        #expect(reader.metadata(for: id) == nil)
+
+        try folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID, overrides: ["title": "New"])
+        #expect(reader.metadata(for: id) == nil)
+
+        #expect(reader.latestMetadata(for: id)?.title == "New")
+    }
+
     @Test func readsAgainAfterFailedReadWithSameModificationTime() throws {
         let folder = try FixtureFolder()
         let file = try folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID, overrides: ["title": "First"])

@@ -55,10 +55,20 @@ public final class SessionMonitor {
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
     @ObservationIgnored private var focusStreak: FocusStreak?
-    /// Live sessions, and stopped sessions that still have a metadata file.
+    /// Sessions seen live since launch, until their process and metadata file are gone.
     @ObservationIgnored private var knownSessionIDs: Set<SessionID> = []
 
-    /// The focused session while Claude is in front.
+    /// The session in the main pane of Claude, and the focused side chat in its side pane.
+    private struct ShownSessions {
+        var main: SessionID
+        var sideChat: SessionID?
+
+        var ids: Set<SessionID> {
+            Set([main, sideChat].compactMap { $0 })
+        }
+    }
+
+    /// The main session while Claude is in front.
     private struct FocusStreak {
         var id: SessionID
         var since: Date
@@ -119,13 +129,22 @@ public final class SessionMonitor {
 
     /// A side chat opens its parent session, because Claude shows the side chat in the side pane of the parent.
     public func openTarget(for id: SessionID) -> SessionOpenTarget {
-        let metadata = metadataReader.metadata(for: id)
-        if let parentID = metadata?.sideChatParentID,
-           let parent = metadataReader.metadata(for: parentID),
-           !parent.isArchived {
+        if let parentID = sideChatParentID(of: id) {
             return SessionOpenTarget(sessionID: parentID, isArchived: false)
         }
-        return SessionOpenTarget(sessionID: id, isArchived: metadata?.isArchived ?? false)
+        return SessionOpenTarget(sessionID: id, isArchived: metadataReader.metadata(for: id)?.isArchived ?? false)
+    }
+
+    /// The unarchived parent that shows the side chat in its side pane.
+    private func sideChatParentID(of id: SessionID) -> SessionID? {
+        guard
+            let parentID = metadataReader.metadata(for: id)?.sideChatParentID,
+            let parent = metadataReader.metadata(for: parentID),
+            !parent.isArchived
+        else {
+            return nil
+        }
+        return parentID
     }
 
     /// A turn that ends in the session that Claude shows in front is read.
@@ -134,9 +153,15 @@ public final class SessionMonitor {
         let completedIDs = events.compactMap { event -> SessionID? in
             if case .turnCompleted = event.kind { event.sessionID } else { nil }
         }
-        guard !completedIDs.isEmpty, isClaudeFrontmost(), let focusedID = focusedSessionID() else { return [] }
+        guard
+            !completedIDs.isEmpty,
+            isClaudeFrontmost(),
+            let shown = shownSessions(readingLatestMetadata: true)
+        else {
+            return []
+        }
         var seenIDs: Set<SessionID> = []
-        for id in completedIDs where id == focusedID {
+        for id in completedIDs where shown.ids.contains(id) {
             if let turn = store.recentTurns.first(where: { $0.sessionID == id }) {
                 viewedTurnEnds[id] = turn.endedAt
                 seenIDs.insert(id)
@@ -145,42 +170,47 @@ public final class SessionMonitor {
         return seenIDs
     }
 
-    /// Claude keeps `lastFocusedAt` when the user returns to the session that it already shows.
+    /// Marks the main session read after the dwell, because Claude keeps `lastFocusedAt` when the user returns to it.
     private func markFocusedTurnSeenAfterDwell() {
-        guard isClaudeFrontmost(), let focusedID = focusedSessionID() else {
+        guard isClaudeFrontmost(), let mainID = shownSessions()?.main else {
             focusStreak = nil
             return
         }
         let now = now()
         guard
             let streak = focusStreak,
-            streak.id == focusedID,
+            streak.id == mainID,
             (0...Self.maxFocusRefreshGap).contains(now.timeIntervalSince(streak.lastRefreshAt))
         else {
-            focusStreak = FocusStreak(id: focusedID, since: now, lastRefreshAt: now)
+            focusStreak = FocusStreak(id: mainID, since: now, lastRefreshAt: now)
             return
         }
         focusStreak?.lastRefreshAt = now
         guard
             now.timeIntervalSince(streak.since) >= focusDwellInterval,
-            let turn = store.recentTurns.first(where: { $0.sessionID == focusedID }),
+            let turn = store.recentTurns.first(where: { $0.sessionID == mainID }),
             isUnread(turn),
-            focusedSessionID(readingLatestMetadata: true) == focusedID
+            shownSessions(readingLatestMetadata: true)?.main == mainID
         else {
             return
         }
-        viewedTurnEnds[focusedID] = turn.endedAt
+        viewedTurnEnds[mainID] = turn.endedAt
     }
 
-    /// The known session with the newest `lastFocusedAt`.
-    private func focusedSessionID(readingLatestMetadata: Bool = false) -> SessionID? {
-        knownSessionIDs
+    /// The session with the newest `lastFocusedAt`, with a side chat mapped to its parent.
+    private func shownSessions(readingLatestMetadata: Bool = false) -> ShownSessions? {
+        let focused: SessionID? = knownSessionIDs
             .compactMap { id in
                 let metadata = readingLatestMetadata ? metadataReader.latestMetadata(for: id) : metadataReader.metadata(for: id)
                 return metadata?.lastFocusedAt.map { (id, $0) }
             }
             .max { $0.1 < $1.1 }?
             .0
+        guard let focused else { return nil }
+        guard let parentID = sideChatParentID(of: focused) else {
+            return ShownSessions(main: focused, sideChat: nil)
+        }
+        return ShownSessions(main: parentID, sideChat: focused)
     }
 
     private func publishPanelState() {
