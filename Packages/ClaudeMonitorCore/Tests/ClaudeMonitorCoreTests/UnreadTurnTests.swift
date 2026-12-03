@@ -121,7 +121,7 @@ struct UnreadTurnTests {
 
     private let otherID = SessionID("local_other-session")
 
-    /// A focused at -10, B at -20. Both turns end while Claude is in the background.
+    /// `busyID` focused at -10, `otherID` at -20. Both turns end while Claude is in the background.
     private func harnessWithTwoUnreadSessions(metadataReloadInterval: TimeInterval = 0) throws -> MonitorHarness {
         let harness = try MonitorHarness(metadataReloadInterval: metadataReloadInterval)
         try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
@@ -215,7 +215,7 @@ struct UnreadTurnTests {
         #expect(isUnread(harness, busyID) == false)
     }
 
-    /// B opens after about five seconds, just after a read of its file.
+    /// `otherID` opens after about five seconds, just after a read of its file.
     @Test func sessionShownForFiveSecondsStaysUnread() throws {
         let harness = try harnessWithTwoUnreadSessions(metadataReloadInterval: 5)
         harness.refresh(advancingClockBy: 6)
@@ -317,6 +317,27 @@ struct UnreadTurnTests {
 
         #expect(isUnread(harness, busyID) == true)
         #expect(harness.notifications.posted.count == 1)
+    }
+
+    @Test func stoppedSessionsAreNotCheckedOnEveryRefresh() throws {
+        let fileManager = CountingFileManager()
+        let harness = try MonitorHarness(metadataFileManager: fileManager)
+        for index in 0..<50 {
+            let id = "local_stopped-\(index)"
+            try harness.writeSession("session-busy", pid: Int32(1000 + index), status: "idle", at: -60, overrides: ["hostSessionId": id])
+            try harness.folder.writeDesktopMetadata(hostSessionId: id, overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-100 - Double(index))])
+        }
+        harness.refresh()
+        for index in 0..<50 {
+            try harness.folder.removeSession(pid: Int32(1000 + index))
+        }
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 2)
+
+        fileManager.attributeReads = 0
+        harness.refresh()
+
+        #expect(fileManager.attributeReads < 10)
     }
 
     // MARK: Side chat in the side pane of the shown session

@@ -17,6 +17,8 @@ public final class SessionMonitor {
         ///
         /// The monitor reads the latest focus again before it marks the turn.
         /// Thus Claude showed the session for at least this time minus the delay before Claude writes `lastFocusedAt`.
+        /// This is true only when Claude starts the process of a newly selected session before it writes `lastFocusedAt`.
+        /// A stopped session is not a candidate for the focus until its process starts.
         public var focusDwellInterval: TimeInterval
 
         public init(
@@ -55,8 +57,8 @@ public final class SessionMonitor {
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
     @ObservationIgnored private var focusStreak: FocusStreak?
-    /// Sessions seen live since launch, until their process and metadata file are gone.
-    @ObservationIgnored private var knownSessionIDs: Set<SessionID> = []
+    /// Live sessions and the sessions that Claude shows, also after their process stops.
+    @ObservationIgnored private var focusCandidateIDs: Set<SessionID> = []
 
     /// The session in the main pane of Claude, and the focused side chat in its side pane.
     private struct ShownSessions {
@@ -78,12 +80,30 @@ public final class SessionMonitor {
     /// A longer gap, such as sleep, can hide a focus change.
     private static let maxFocusRefreshGap: TimeInterval = 3
 
-    public init(
+    public convenience init(
         configuration: Configuration,
         processInspector: ProcessInspector,
         notificationPoster: NotificationPosting,
         now: @escaping @MainActor () -> Date,
         isClaudeFrontmost: @escaping @MainActor () -> Bool
+    ) {
+        self.init(
+            configuration: configuration,
+            processInspector: processInspector,
+            notificationPoster: notificationPoster,
+            now: now,
+            isClaudeFrontmost: isClaudeFrontmost,
+            metadataFileManager: .default
+        )
+    }
+
+    init(
+        configuration: Configuration,
+        processInspector: ProcessInspector,
+        notificationPoster: NotificationPosting,
+        now: @escaping @MainActor () -> Date,
+        isClaudeFrontmost: @escaping @MainActor () -> Bool,
+        metadataFileManager: FileManager
     ) {
         self.isClaudeFrontmost = isClaudeFrontmost
         self.now = now
@@ -95,7 +115,8 @@ public final class SessionMonitor {
         metadataReader = DesktopMetadataReader(
             rootDirectory: configuration.desktopSessionsDirectory,
             reloadInterval: configuration.metadataReloadInterval,
-            now: { MainActor.assumeIsolated { now() } }
+            now: { MainActor.assumeIsolated { now() } },
+            fileManager: metadataFileManager
         )
         notificationService = NotificationService(poster: notificationPoster)
     }
@@ -105,9 +126,8 @@ public final class SessionMonitor {
     public func refresh() -> [SessionEvent] {
         let scan = reader.read()
         let events = store.apply(filter.liveSessions(from: scan.records))
-        knownSessionIDs = knownSessionIDs.union(store.sessions.keys).filter { id in
-            store.sessions[id] != nil || metadataReader.metadata(for: id) != nil
-        }
+        focusCandidateIDs.formUnion(store.sessions.keys)
+        focusCandidateIDs = Set(store.sessions.keys).union(shownSessions()?.ids ?? [])
         let seenIDs = markTurnsSeenAsTheyEnded(events)
         // The user saw these turns end in Claude.
         let unseenEvents = events.filter { !seenIDs.contains($0.sessionID) }
@@ -170,9 +190,13 @@ public final class SessionMonitor {
         return seenIDs
     }
 
-    /// Marks the main session read after the dwell, because Claude keeps `lastFocusedAt` when the user returns to it.
+    /// Marks the main session read after the dwell, because Claude does not change `lastFocusedAt` when the user returns to it.
     private func markFocusedTurnSeenAfterDwell() {
-        guard isClaudeFrontmost(), let mainID = shownSessions()?.main else {
+        guard
+            isClaudeFrontmost(),
+            panelState.recentlyFinished.contains(where: \.isUnread),
+            let mainID = shownSessions()?.main
+        else {
             focusStreak = nil
             return
         }
@@ -199,7 +223,7 @@ public final class SessionMonitor {
 
     /// The session with the newest `lastFocusedAt`, with a side chat mapped to its parent.
     private func shownSessions(readingLatestMetadata: Bool = false) -> ShownSessions? {
-        let focused: SessionID? = knownSessionIDs
+        let focused: SessionID? = focusCandidateIDs
             .compactMap { id in
                 let metadata = readingLatestMetadata ? metadataReader.latestMetadata(for: id) : metadataReader.metadata(for: id)
                 return metadata?.lastFocusedAt.map { (id, $0) }
