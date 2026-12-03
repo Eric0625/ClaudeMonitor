@@ -319,6 +319,72 @@ struct UnreadTurnTests {
         #expect(harness.notifications.posted.count == 1)
     }
 
+    /// `busyID` is shown, and its process stopped before the monitor started.
+    private func harnessLaunchedWhileShownSessionIsStopped() throws -> MonitorHarness {
+        let harness = try MonitorHarness()
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID.rawValue])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-20)]
+        )
+        harness.refresh()
+        return harness
+    }
+
+    @Test func sessionShownAtLaunchWithoutLiveProcessKeepsOtherSessionUnread() throws {
+        let harness = try harnessLaunchedWhileShownSessionIsStopped()
+        try harness.completeTurn(pid: 101, from: 0, to: 96, hostSessionId: otherID.rawValue)
+
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 10)
+
+        #expect(isUnread(harness, otherID) == true)
+    }
+
+    @Test func turnEndingWhileSessionShownAtLaunchHasNoLiveProcessIsUnread() throws {
+        let harness = try harnessLaunchedWhileShownSessionIsStopped()
+        harness.isClaudeFrontmost = true
+
+        try harness.completeTurn(pid: 101, from: 0, to: 96, hostSessionId: otherID.rawValue)
+
+        #expect(isUnread(harness, otherID) == true)
+        #expect(harness.notifications.posted.count == 1)
+    }
+
+    @Test func readTurnIsNotCheckedAgainWithLatestMetadata() throws {
+        let fileManager = CountingFileManager()
+        let harness = try MonitorHarness(metadataFileManager: fileManager)
+        try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID.rawValue])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-20)]
+        )
+        harness.refresh()
+        try harness.completeTurn(pid: 100, from: 0, to: 95)
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 2)
+        fileManager.attributeReads = 0
+        harness.refresh()
+        let readsDuringDwell = fileManager.attributeReads
+        refresh(harness, times: 6)
+        #expect(isUnread(harness, busyID) == false)
+
+        fileManager.attributeReads = 0
+        harness.refresh()
+
+        // One read checks that the turn is still unread.
+        #expect(fileManager.attributeReads <= readsDuringDwell + 1)
+    }
+
     @Test func stoppedSessionsAreNotCheckedOnEveryRefresh() throws {
         let fileManager = CountingFileManager()
         let harness = try MonitorHarness(metadataFileManager: fileManager)

@@ -62,7 +62,7 @@ public final class DesktopMetadataReader {
     }
 
     /// Reads a changed or new file at once and ignores the reload interval, also after a miss.
-    public func latestMetadata(for id: SessionID) -> DesktopSessionMetadata? {
+    func latestMetadata(for id: SessionID) -> DesktopSessionMetadata? {
         metadata(for: id, reloadInterval: 0)
     }
 
@@ -85,6 +85,40 @@ public final class DesktopMetadataReader {
             return cached.metadata
         }
         return locateAndRead(id, reloadInterval: reloadInterval)
+    }
+
+    /// The session with the newest `lastFocusedAt` in all files.
+    ///
+    /// Reads the files from the newest change. A file that changed before the newest focus found cannot have a newer focus.
+    func newestFocusedSessionID() -> SessionID? {
+        let files = subdirectories(of: rootDirectory)
+            .flatMap(subdirectories(of:))
+            .flatMap(jsonFiles(in:))
+            .compactMap { url in modificationDate(of: url).map { (url: url, modificationDate: $0) } }
+            .sorted { $0.modificationDate > $1.modificationDate }
+        var newest: (id: SessionID, focusedAt: Date)?
+        for file in files {
+            if let newest, file.modificationDate < newest.focusedAt {
+                break
+            }
+            let id = SessionID(file.url.deletingPathExtension().lastPathComponent)
+            guard
+                id.isDesktopSessionID,
+                let metadata = Self.read(file.url)
+            else {
+                continue
+            }
+            self.files[id] = CachedFile(url: file.url, modificationDate: file.modificationDate, readAt: now(), metadata: metadata)
+            if let focusedAt = metadata.lastFocusedAt, focusedAt > newest?.focusedAt ?? .distantPast {
+                newest = (id, focusedAt)
+            }
+        }
+        return newest?.id
+    }
+
+    private func jsonFiles(in url: URL) -> [URL] {
+        let contents = (try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return contents.filter { $0.pathExtension == "json" }
     }
 
     private func locateAndRead(_ id: SessionID, reloadInterval: TimeInterval) -> DesktopSessionMetadata? {

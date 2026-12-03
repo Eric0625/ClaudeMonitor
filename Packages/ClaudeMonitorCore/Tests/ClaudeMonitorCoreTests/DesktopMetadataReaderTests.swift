@@ -84,6 +84,24 @@ struct DesktopMetadataReaderTests {
         #expect(reader.latestMetadata(for: id)?.title == "New")
     }
 
+    @Test func findsSessionWithNewestFocusAmongAllFiles() throws {
+        let folder = try FixtureFolder()
+        for (id, focus, modified) in [("local_a", 100.0, 200.0), ("local_b", 150.0, 160.0), ("local_c", 50.0, 300.0)] {
+            let file = try folder.writeDesktopMetadata(hostSessionId: id, overrides: ["lastFocusedAt": Fixture.epochMilliseconds(focus)])
+            try FileManager.default.setAttributes([.modificationDate: Fixture.date(modified)], ofItemAtPath: file.path)
+        }
+        let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: Date.init)
+
+        #expect(reader.newestFocusedSessionID() == SessionID("local_b"))
+    }
+
+    @Test func findsNoNewestFocusWithoutFiles() throws {
+        let folder = try FixtureFolder()
+        let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: Date.init)
+
+        #expect(reader.newestFocusedSessionID() == nil)
+    }
+
     @Test func readsAgainAfterFailedReadWithSameModificationTime() throws {
         let folder = try FixtureFolder()
         let file = try folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID, overrides: ["title": "First"])
