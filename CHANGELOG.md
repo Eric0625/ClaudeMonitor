@@ -6,7 +6,7 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ### Fixed
 
-- A finished turn stayed unread when you returned to the Claude app and the app already showed that session. Now the turn is read about one second after the Claude app comes to the front.
+- A finished turn stayed unread when you returned to the Claude app and the app already showed that session. Now the turn is read when the Claude app stays in front with that session for about seven seconds.
 
 ## [1.0.0] - 2026-11-28
 

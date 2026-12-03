@@ -117,46 +117,116 @@ struct UnreadTurnTests {
         #expect(harness.notifications.posted.count == 1)
     }
 
-    @Test func returningToClaudeWithSessionStillFocusedMarksTurnRead() throws {
-        let harness = try MonitorHarness()
+    // MARK: Return to Claude with the session still shown
+
+    private let otherID = SessionID("local_other-session")
+
+    /// A focused at -10, B at -20. Both turns end while Claude is in the background.
+    private func harnessWithTwoUnreadSessions(metadataReloadInterval: TimeInterval = 0) throws -> MonitorHarness {
+        let harness = try MonitorHarness(metadataReloadInterval: metadataReloadInterval)
         try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID.rawValue])
         try harness.folder.writeDesktopMetadata(
             hostSessionId: Fixture.busySessionID,
             overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
         )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-20)]
+        )
         harness.refresh()
         harness.isClaudeFrontmost = false
         try harness.completeTurn(pid: 100, from: 0, to: 95)
-        #expect(isUnread(harness) == true)
+        try harness.completeTurn(pid: 101, from: 0, to: 96, hostSessionId: otherID.rawValue)
+        return harness
+    }
+
+    private func isUnread(_ harness: MonitorHarness, _ id: SessionID) -> Bool? {
+        harness.monitor.panelState.recentlyFinished.first { $0.sessionID == id }?.isUnread
+    }
+
+    @Test func returningToClaudeWithSessionStillFocusedMarksTurnReadAfterDwell() throws {
+        let harness = try harnessWithTwoUnreadSessions()
 
         harness.isClaudeFrontmost = true
         harness.refresh()
+        #expect(isUnread(harness, busyID) == true)
 
-        #expect(isUnread(harness) == false)
-        #expect(harness.monitor.panelState.icon.unreadCount == 0)
+        harness.refresh(advancingClockBy: 7)
+
+        #expect(isUnread(harness, busyID) == false)
+        #expect(isUnread(harness, otherID) == true)
+    }
+
+    @Test func leavingClaudeBeforeDwellKeepsTurnUnread() throws {
+        let harness = try harnessWithTwoUnreadSessions()
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        harness.refresh(advancingClockBy: 4)
+        harness.isClaudeFrontmost = false
+        harness.refresh()
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        harness.refresh(advancingClockBy: 4)
+
+        #expect(isUnread(harness, busyID) == true)
+    }
+
+    @Test func openingOtherSessionFromPanelKeepsPreviouslyShownSessionUnread() throws {
+        let harness = try harnessWithTwoUnreadSessions()
+
+        harness.monitor.markViewed(otherID)
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        harness.refresh()
+        harness.refresh()
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(200)]
+        )
+        for _ in 0..<10 {
+            harness.refresh()
+        }
+
+        #expect(isUnread(harness, busyID) == true)
+        #expect(isUnread(harness, otherID) == false)
+    }
+
+    @Test func focusSwitchHiddenByMetadataReloadIntervalKeepsPreviouslyShownSessionUnread() throws {
+        let harness = try harnessWithTwoUnreadSessions(metadataReloadInterval: 5)
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-20), "lastActivityAt": Fixture.epochMilliseconds(96)]
+        )
+        harness.refresh(advancingClockBy: 6)
+
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(200)]
+        )
+        harness.isClaudeFrontmost = true
+        for _ in 0..<12 {
+            harness.refresh()
+        }
+
+        #expect(isUnread(harness, busyID) == true)
+        #expect(isUnread(harness, otherID) == false)
     }
 
     @Test func returningToClaudeWithOtherSessionFocusedKeepsTurnUnread() throws {
-        let harness = try MonitorHarness()
-        let otherID = "local_other-session"
-        try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
-        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID])
+        let harness = try harnessWithTwoUnreadSessions()
         try harness.folder.writeDesktopMetadata(
-            hostSessionId: Fixture.busySessionID,
-            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
-        )
-        try harness.folder.writeDesktopMetadata(
-            hostSessionId: otherID,
+            hostSessionId: otherID.rawValue,
             overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-5)]
         )
-        harness.refresh()
-        harness.isClaudeFrontmost = false
-        try harness.completeTurn(pid: 100, from: 0, to: 95)
 
         harness.isClaudeFrontmost = true
-        harness.refresh()
+        for _ in 0..<10 {
+            harness.refresh()
+        }
 
-        #expect(isUnread(harness) == true)
+        #expect(isUnread(harness, busyID) == true)
     }
 
     @Test func turnEndingInSessionNeverFocusedIsUnread() throws {

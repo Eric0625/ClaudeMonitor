@@ -44,7 +44,7 @@ final class MonitorHarness {
         set { frontmost.isClaudeFrontmost = newValue }
     }
 
-    init(visibleSurfaces: Set<SessionSurface> = [.desktop]) throws {
+    init(visibleSurfaces: Set<SessionSurface> = [.desktop], metadataReloadInterval: TimeInterval = 0) throws {
         let folder = try FixtureFolder()
         self.folder = folder
         let clock = self.clock
@@ -54,7 +54,7 @@ final class MonitorHarness {
                 sessionsDirectory: folder.sessionsDirectory,
                 desktopSessionsDirectory: folder.desktopSessionsDirectory,
                 visibleSurfaces: visibleSurfaces,
-                metadataReloadInterval: 0
+                metadataReloadInterval: metadataReloadInterval
             ),
             processInspector: processes,
             notificationPoster: notifications,

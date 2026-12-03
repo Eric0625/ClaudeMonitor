@@ -13,19 +13,26 @@ public final class SessionMonitor {
         public var recentlyFinishedLimit: Int
         /// The minimum time between two reads of the same desktop metadata file.
         public var metadataReloadInterval: TimeInterval
+        /// The time that Claude must stay in front with the same focused session before the latest turn of that session is read.
+        ///
+        /// Keep it longer than `metadataReloadInterval` plus the delay before Claude writes `lastFocusedAt`.
+        /// A shorter time can mark a session read that Claude showed only until the metadata of a newly opened session arrived.
+        public var focusDwellInterval: TimeInterval
 
         public init(
             sessionsDirectory: URL,
             desktopSessionsDirectory: URL,
             visibleSurfaces: Set<SessionSurface> = [.desktop],
             recentlyFinishedLimit: Int = 10,
-            metadataReloadInterval: TimeInterval = 5
+            metadataReloadInterval: TimeInterval = 5,
+            focusDwellInterval: TimeInterval = 7
         ) {
             self.sessionsDirectory = sessionsDirectory
             self.desktopSessionsDirectory = desktopSessionsDirectory
             self.visibleSurfaces = visibleSurfaces
             self.recentlyFinishedLimit = recentlyFinishedLimit
             self.metadataReloadInterval = metadataReloadInterval
+            self.focusDwellInterval = focusDwellInterval
         }
 
         public init(paths: ClaudePaths) {
@@ -42,9 +49,13 @@ public final class SessionMonitor {
     @ObservationIgnored private let notificationService: NotificationService
     @ObservationIgnored private let recentlyFinishedLimit: Int
     @ObservationIgnored private let isClaudeFrontmost: @MainActor () -> Bool
+    @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private let focusDwellInterval: TimeInterval
     @ObservationIgnored private var formatSupport = SessionFormatSupport.supported
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
+    /// The focused session while Claude is in front, and the first refresh that found it.
+    @ObservationIgnored private var focusStreak: (id: SessionID, since: Date)?
 
     public init(
         configuration: Configuration,
@@ -54,6 +65,8 @@ public final class SessionMonitor {
         isClaudeFrontmost: @escaping @MainActor () -> Bool
     ) {
         self.isClaudeFrontmost = isClaudeFrontmost
+        self.now = now
+        focusDwellInterval = configuration.focusDwellInterval
         reader = SessionDirectoryReader(directory: configuration.sessionsDirectory)
         filter = LiveSessionFilter(processInspector: processInspector, visibleSurfaces: configuration.visibleSurfaces)
         store = SessionStore()
@@ -71,12 +84,13 @@ public final class SessionMonitor {
     public func refresh() -> [SessionEvent] {
         let scan = reader.read()
         let events = store.apply(filter.liveSessions(from: scan.records))
-        let seenIDs = turnsSeenAsTheyEnded(events, focusedID: markFocusedTurnSeen())
+        let seenIDs = markTurnsSeenAsTheyEnded(events)
         // The user saw these turns end in Claude.
         let unseenEvents = events.filter { !seenIDs.contains($0.sessionID) }
         notificationService.handle(unseenEvents) { id in
             store.sessions[id].map { title(for: $0.record) } ?? id.rawValue
         }
+        markFocusedTurnSeenAfterDwell()
         formatSupport = scan.formatSupport
         publishPanelState()
         return events
@@ -100,29 +114,41 @@ public final class SessionMonitor {
         return SessionOpenTarget(sessionID: id, isArchived: metadata?.isArchived ?? false)
     }
 
-    /// While Claude is in front, the latest turn of the session that it shows is read.
-    ///
-    /// Claude does not change `lastFocusedAt` when the user returns to the session that it already shows.
-    /// - Returns: The session whose latest turn is now read.
-    private func markFocusedTurnSeen() -> SessionID? {
-        guard
-            isClaudeFrontmost(),
-            let focusedID = focusedSessionID(),
-            let turn = store.recentTurns.first(where: { $0.sessionID == focusedID })
-        else {
-            return nil
+    /// A turn that ends in the session that Claude shows in front is read.
+    /// - Returns: The sessions whose turns the user saw end.
+    private func markTurnsSeenAsTheyEnded(_ events: [SessionEvent]) -> Set<SessionID> {
+        let completedIDs = events.compactMap { event -> SessionID? in
+            if case .turnCompleted = event.kind { event.sessionID } else { nil }
         }
-        viewedTurnEnds[focusedID] = turn.endedAt
-        return focusedID
+        guard !completedIDs.isEmpty, isClaudeFrontmost(), let focusedID = focusedSessionID() else { return [] }
+        var seenIDs: Set<SessionID> = []
+        for id in completedIDs where id == focusedID {
+            if let turn = store.recentTurns.first(where: { $0.sessionID == id }) {
+                viewedTurnEnds[id] = turn.endedAt
+                seenIDs.insert(id)
+            }
+        }
+        return seenIDs
     }
 
-    /// - Returns: The sessions whose turns the user saw end.
-    private func turnsSeenAsTheyEnded(_ events: [SessionEvent], focusedID: SessionID?) -> Set<SessionID> {
-        guard let focusedID else { return [] }
-        let endedInFocus = events.contains { event in
-            if case .turnCompleted = event.kind { event.sessionID == focusedID } else { false }
+    /// Claude keeps `lastFocusedAt` when the user returns to the session that it already shows.
+    private func markFocusedTurnSeenAfterDwell() {
+        guard isClaudeFrontmost(), let focusedID = focusedSessionID() else {
+            focusStreak = nil
+            return
         }
-        return endedInFocus ? [focusedID] : []
+        let now = now()
+        guard let streak = focusStreak, streak.id == focusedID else {
+            focusStreak = (focusedID, now)
+            return
+        }
+        guard
+            now.timeIntervalSince(streak.since) >= focusDwellInterval,
+            let turn = store.recentTurns.first(where: { $0.sessionID == focusedID })
+        else {
+            return
+        }
+        viewedTurnEnds[focusedID] = turn.endedAt
     }
 
     /// The live session with the newest `lastFocusedAt`.
