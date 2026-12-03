@@ -12,6 +12,8 @@ public final class SessionMonitor {
         /// The maximum number of sessions in "Recently finished".
         public var recentlyFinishedLimit: Int
         /// The minimum time between two reads of the same desktop metadata file.
+        ///
+        /// The monitor ignores this time when it starts, and when it reads the focus again before it marks a turn read.
         public var metadataReloadInterval: TimeInterval
         /// The time that Claude must stay in front with the same session in its main pane before the latest turn of that session is read.
         ///
@@ -60,7 +62,7 @@ public final class SessionMonitor {
     @ObservationIgnored private var focusStreak: FocusStreak?
     /// Live sessions and the main session that Claude shows, also after its process stops.
     @ObservationIgnored private var focusCandidateIDs: Set<SessionID> = []
-    /// The first refresh finds the shown session in all metadata files, because it can have no live process.
+    /// The first refresh finds the shown session in the metadata files that changed last, because it can have no live process.
     @ObservationIgnored private var needsFocusScan = true
 
     /// The session in the main pane of Claude, and the focused side chat in its side pane.
@@ -151,16 +153,17 @@ public final class SessionMonitor {
 
     /// A side chat opens its parent session, because Claude shows the side chat in the side pane of the parent.
     public func openTarget(for id: SessionID) -> SessionOpenTarget {
-        if let parentID = sideChatParentID(of: id) {
+        let metadata = metadataReader.metadata(for: id)
+        if let parentID = sideChatParentID(of: metadata) {
             return SessionOpenTarget(sessionID: parentID, isArchived: false)
         }
-        return SessionOpenTarget(sessionID: id, isArchived: metadataReader.metadata(for: id)?.isArchived ?? false)
+        return SessionOpenTarget(sessionID: id, isArchived: metadata?.isArchived ?? false)
     }
 
     /// The unarchived parent that shows the side chat in its side pane.
-    private func sideChatParentID(of id: SessionID) -> SessionID? {
+    private func sideChatParentID(of metadata: DesktopSessionMetadata?) -> SessionID? {
         guard
-            let parentID = metadataReader.metadata(for: id)?.sideChatParentID,
+            let parentID = metadata?.sideChatParentID,
             let parent = metadataReader.metadata(for: parentID),
             !parent.isArchived
         else {
@@ -232,20 +235,31 @@ public final class SessionMonitor {
         return shown
     }
 
-    /// The session with the newest `lastFocusedAt`, with a side chat mapped to its parent.
+    /// The session with the newest focus, with side chats counted as their parents, and its side chat focused after it.
     private func shownSessions(among candidateIDs: Set<SessionID>, readingLatestMetadata: Bool = false) -> ShownSessions? {
-        let focused: SessionID? = candidateIDs
-            .compactMap { id in
-                let metadata = readingLatestMetadata ? metadataReader.latestMetadata(for: id) : metadataReader.metadata(for: id)
-                return metadata?.lastFocusedAt.map { (id, $0) }
+        let read: (SessionID) -> DesktopSessionMetadata? = readingLatestMetadata
+            ? metadataReader.latestMetadata(for:)
+            : metadataReader.metadata(for:)
+        var mainFocuses: [SessionID: Date] = [:]
+        var sideChats: [(id: SessionID, parentID: SessionID, focusedAt: Date)] = []
+        for id in candidateIDs {
+            guard let metadata = read(id), let focusedAt = metadata.lastFocusedAt else { continue }
+            if let parentID = sideChatParentID(of: metadata) {
+                sideChats.append((id, parentID, focusedAt))
+            } else {
+                mainFocuses[id] = focusedAt
             }
-            .max { $0.1 < $1.1 }?
-            .0
-        guard let focused else { return nil }
-        guard let parentID = sideChatParentID(of: focused) else {
-            return ShownSessions(main: focused, sideChat: nil)
         }
-        return ShownSessions(main: parentID, sideChat: focused)
+        // Claude can write the focus of a side chat after the user selects a different session.
+        for sideChat in sideChats where mainFocuses[sideChat.parentID] == nil {
+            mainFocuses[sideChat.parentID] = read(sideChat.parentID)?.lastFocusedAt
+        }
+        guard let main = mainFocuses.max(by: { $0.value < $1.value }) else { return nil }
+        let sideChatID = sideChats
+            .filter { $0.parentID == main.key && $0.focusedAt >= main.value }
+            .max { $0.focusedAt < $1.focusedAt }?
+            .id
+        return ShownSessions(main: main.key, sideChat: sideChatID)
     }
 
     private func publishPanelState() {

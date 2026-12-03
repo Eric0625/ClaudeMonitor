@@ -192,6 +192,20 @@ struct UnreadTurnTests {
         #expect(isUnread(harness, busyID) == false)
     }
 
+    @Test func refreshGapOfThreeSecondsKeepsDwell() throws {
+        let harness = try harnessWithTwoUnreadSessions()
+
+        harness.isClaudeFrontmost = true
+        harness.refresh()
+        harness.refresh(advancingClockBy: 3)
+        refresh(harness, times: 3)
+        #expect(isUnread(harness, busyID) == true)
+
+        harness.refresh()
+
+        #expect(isUnread(harness, busyID) == false)
+    }
+
     @Test func clockMovingBackRestartsDwell() throws {
         let harness = try harnessWithTwoUnreadSessions()
 
@@ -460,6 +474,115 @@ struct UnreadTurnTests {
 
         #expect(isUnread(harness, sideChatID) == false)
         #expect(harness.notifications.posted.isEmpty)
+    }
+
+    @Test func turnEndingInSideChatFocusedBeforeItsParentIsUnread() throws {
+        let harness = try MonitorHarness()
+        try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
+        try harness.writeSession("session-busy", pid: 102, status: "idle", at: -60, overrides: ["hostSessionId": sideChatID.rawValue])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: sideChatID.rawValue,
+            overrides: [
+                "lastFocusedAt": Fixture.epochMilliseconds(-20),
+                "spawnedFrom": Fixture.sideChatSpawnedFrom(parent: Fixture.busySessionID),
+            ]
+        )
+        harness.refresh()
+        harness.isClaudeFrontmost = true
+
+        try harness.completeTurn(pid: 102, from: 0, to: 95, hostSessionId: sideChatID.rawValue)
+
+        #expect(isUnread(harness, sideChatID) == true)
+        #expect(harness.notifications.posted.count == 1)
+    }
+
+    /// The user selects the parent and then `otherID`. Claude writes the focus of the side chat after the focus of `otherID`.
+    private func harnessWithSideChatFocusWrittenAfterOtherSession() throws -> MonitorHarness {
+        let harness = try MonitorHarness()
+        try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID.rawValue])
+        try harness.writeSession("session-busy", pid: 102, status: "idle", at: -60, overrides: ["hostSessionId": sideChatID.rawValue])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-9.7)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: sideChatID.rawValue,
+            overrides: [
+                "lastFocusedAt": Fixture.epochMilliseconds(-9.4),
+                "spawnedFrom": Fixture.sideChatSpawnedFrom(parent: Fixture.busySessionID),
+            ]
+        )
+        harness.refresh()
+        return harness
+    }
+
+    @Test func turnEndingInParentAfterUserMovedToOtherSessionIsUnread() throws {
+        let harness = try harnessWithSideChatFocusWrittenAfterOtherSession()
+        harness.isClaudeFrontmost = true
+
+        try harness.completeTurn(pid: 100, from: 0, to: 95)
+
+        #expect(isUnread(harness) == true)
+        #expect(harness.notifications.posted.count == 1)
+    }
+
+    @Test func parentStaysUnreadWhileUserIsOnOtherSession() throws {
+        let harness = try harnessWithSideChatFocusWrittenAfterOtherSession()
+        try harness.completeTurn(pid: 100, from: 0, to: 95)
+
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 10)
+
+        #expect(isUnread(harness) == true)
+    }
+
+    @Test func parentWithoutLiveProcessStaysUnreadWhileUserIsOnOtherSession() throws {
+        let harness = try harnessWithSideChatFocusWrittenAfterOtherSession()
+        try harness.completeTurn(pid: 100, from: 0, to: 95)
+        try harness.folder.removeSession(pid: 100)
+        harness.refresh()
+
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 10)
+
+        #expect(isUnread(harness) == true)
+    }
+
+    @Test func otherSessionStaysUnreadWhileParentWithoutLiveProcessShowsFocusedSideChat() throws {
+        let harness = try MonitorHarness()
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: -60, overrides: ["hostSessionId": otherID.rawValue])
+        try harness.writeSession("session-busy", pid: 102, status: "idle", at: -60, overrides: ["hostSessionId": sideChatID.rawValue])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: Fixture.busySessionID,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-10)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: otherID.rawValue,
+            overrides: ["lastFocusedAt": Fixture.epochMilliseconds(-20)]
+        )
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: sideChatID.rawValue,
+            overrides: [
+                "lastFocusedAt": Fixture.epochMilliseconds(-9.985),
+                "spawnedFrom": Fixture.sideChatSpawnedFrom(parent: Fixture.busySessionID),
+            ]
+        )
+        harness.refresh()
+        try harness.completeTurn(pid: 101, from: 0, to: 96, hostSessionId: otherID.rawValue)
+
+        harness.isClaudeFrontmost = true
+        refresh(harness, times: 10)
+
+        #expect(isUnread(harness, otherID) == true)
     }
 
     @Test func turnEndingInSessionNeverFocusedIsUnread() throws {

@@ -209,11 +209,12 @@ The Claude app does not change `lastFocusedAt` while you look at a session. It a
 
 - The candidates are the live sessions and the session that Claude showed at the last read. The shown session can have no live process.
 - When the app starts, the candidates are the live sessions and the session with the newest `lastFocusedAt` in the files that changed last.
-- The candidate with the newest `lastFocusedAt` has the focus. When this candidate is a side chat, Claude shows its parent session in the main pane and the side chat in the side pane.
+- A side chat counts as its parent session, with the `lastFocusedAt` of the parent. This is true only when the parent has a metadata file and is not archived. Claude can write the focus of a side chat after you select a different session.
+- The candidate with the newest `lastFocusedAt` is in the main pane. A side chat of this session is in the side pane when its `lastFocusedAt` is not older than the `lastFocusedAt` of the session.
 
 A turn is also read in these conditions:
 
-- The turn ends while Claude is the frontmost app, and its session is in the main pane or is the side chat that has the focus. Claude Monitor then shows no notification.
+- The turn ends while Claude is the frontmost app, and its session is in the main pane or in the side pane. Claude Monitor then shows no notification.
 - Claude stays the frontmost app for 7 seconds with the same session in the main pane. Then the latest turn of that session is read. When the time between two reads is more than 3 seconds, the 7 seconds start again.
 
 ### Deep links

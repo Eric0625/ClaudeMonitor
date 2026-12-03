@@ -46,7 +46,7 @@ public final class DesktopMetadataReader {
     /// The maximum number of files that `newestFocusedSessionID()` reads.
     static let maxScannedFiles = 50
 
-    /// - Parameter reloadInterval: The minimum time between two reads of the same file.
+    /// - Parameter reloadInterval: The minimum time between two reads of the same file by `metadata(for:)`.
     public init(
         rootDirectory: URL,
         reloadInterval: TimeInterval,
