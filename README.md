@@ -194,7 +194,9 @@ The Claude app keeps one file for each session at `~/Library/Application Support
 | `lastFocusedAt` | The last time that you opened the session in the Claude app. |
 | `spawnedFrom` | When `spawnedFrom.btw` is `true`, the session is a side chat. `spawnedFrom.sessionId` is its parent session. Claude desktop 6.28899.6 writes this field. |
 
-These files can be large. The app finds a file by name and caches its path. It reads the file again only when its modification time changes, at most every 5 seconds.
+These files can be large. The app finds a file by name and caches its path. It reads the file again only when its modification time changes, at most every 5 seconds. Before the app marks a turn read because Claude is in front (see [Unread turns](#unread-turns)), it reads the changed files again at once.
+
+When the app starts, it reads the files that changed last to find the session that Claude shows. It reads 50 files at most.
 
 ### Unread turns
 
@@ -203,10 +205,16 @@ A finished turn is unread when it ended after both of these times:
 - The `lastFocusedAt` of its session.
 - The last click on its row or on its notification in Claude Monitor.
 
-The Claude app does not change `lastFocusedAt` while you look at a session. Thus a turn is also read when it ends while both of these conditions are true:
+The Claude app does not change `lastFocusedAt` while you look at a session. It also does not change it when you go back to the Claude app and Claude already shows that session. Thus Claude Monitor finds the session that Claude shows:
 
-- Claude is the frontmost app.
-- Its session has the newest `lastFocusedAt` of all live sessions.
+- The candidates are the live sessions and the session that Claude showed at the last read. The shown session can have no live process.
+- When the app starts, the candidates are the live sessions and the session with the newest `lastFocusedAt` in the files that changed last.
+- The candidate with the newest `lastFocusedAt` has the focus. When this candidate is a side chat, Claude shows its parent session in the main pane and the side chat in the side pane.
+
+A turn is also read in these conditions:
+
+- The turn ends while Claude is the frontmost app, and its session is in the main pane or is the side chat that has the focus. Claude Monitor then shows no notification.
+- Claude stays the frontmost app for 7 seconds with the same session in the main pane. Then the latest turn of that session is read. When the time between two reads is more than 3 seconds, the 7 seconds start again.
 
 ### Deep links
 
@@ -431,7 +439,7 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
 - The "Recently finished" list starts empty each time the app starts.
 - The app cannot see which session you look at. It uses the session with the newest `lastFocusedAt` when Claude is the frontmost app. This causes two errors:
   - When the Claude app shows more than one session, for example in split view, a turn that ends in a session that you did not open last stays unread.
-  - When Claude is the frontmost app but shows a different screen, for example its settings, a turn that ends in the session that you opened last is read.
+  - When Claude is the frontmost app but shows a different screen, for example its settings, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.
 - When the first read of a turn shows `waiting`, the app uses the start of the wait as the turn start. The time since the turn started and the duration are then too short.
 - A change from an unknown status to `idle` is not a completed turn, unless the app saw `busy` or `waiting` before it. This prevents false notifications for states that are not turns.

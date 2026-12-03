@@ -13,8 +13,9 @@ public final class SessionMonitor {
         public var recentlyFinishedLimit: Int
         /// The minimum time between two reads of the same desktop metadata file.
         public var metadataReloadInterval: TimeInterval
-        /// The time that Claude must stay in front with the same focused session before the latest turn of that session is read.
+        /// The time that Claude must stay in front with the same session in its main pane before the latest turn of that session is read.
         ///
+        /// A focused side chat counts as its parent session.
         /// The monitor reads the latest focus again before it marks the turn.
         /// Thus Claude showed the session for at least this time minus the delay before Claude writes `lastFocusedAt`.
         /// This is true only when Claude starts the process of a newly selected session before it writes `lastFocusedAt`.
@@ -57,7 +58,7 @@ public final class SessionMonitor {
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
     @ObservationIgnored private var focusStreak: FocusStreak?
-    /// Live sessions and the sessions that Claude shows, also after their process stops.
+    /// Live sessions and the main session that Claude shows, also after its process stops.
     @ObservationIgnored private var focusCandidateIDs: Set<SessionID> = []
     /// The first refresh finds the shown session in all metadata files, because it can have no live process.
     @ObservationIgnored private var needsFocusScan = true
@@ -218,7 +219,7 @@ public final class SessionMonitor {
         viewedTurnEnds[mainID] = turn.endedAt
     }
 
-    /// Keeps the live sessions and the sessions that Claude shows.
+    /// Keeps the live sessions and the main session that Claude shows.
     /// - Returns: The sessions that Claude shows.
     private func updateFocusCandidates() -> ShownSessions? {
         if needsFocusScan {
@@ -227,7 +228,7 @@ public final class SessionMonitor {
         }
         let liveIDs = Set(store.sessions.keys)
         let shown = shownSessions(among: liveIDs.union(focusCandidateIDs))
-        focusCandidateIDs = liveIDs.union(shown?.ids ?? [])
+        focusCandidateIDs = liveIDs.union([shown?.main].compactMap { $0 })
         return shown
     }
 

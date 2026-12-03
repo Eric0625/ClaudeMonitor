@@ -84,6 +84,34 @@ struct DesktopMetadataReaderTests {
         #expect(reader.latestMetadata(for: id)?.title == "New")
     }
 
+    @Test func latestMetadataReadsChangedFileAfterClockMovesBack() throws {
+        let folder = try FixtureFolder()
+        let file = try folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID, overrides: ["title": "First"])
+        var clock = Date()
+        let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: { clock })
+        let id = SessionID(Fixture.idleSessionID)
+        #expect(reader.metadata(for: id)?.title == "First")
+
+        clock = clock.addingTimeInterval(-3600)
+        try folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID, overrides: ["title": "Second"])
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: file.path)
+
+        #expect(reader.latestMetadata(for: id)?.title == "Second")
+    }
+
+    @Test func latestMetadataFindsFileCreatedAfterMissAndClockStepBack() throws {
+        let folder = try FixtureFolder()
+        var clock = Date()
+        let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: { clock })
+        let id = SessionID(Fixture.idleSessionID)
+        #expect(reader.metadata(for: id) == nil)
+
+        clock = clock.addingTimeInterval(-3600)
+        try folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID, overrides: ["title": "New"])
+
+        #expect(reader.latestMetadata(for: id)?.title == "New")
+    }
+
     @Test func findsSessionWithNewestFocusAmongAllFiles() throws {
         let folder = try FixtureFolder()
         for (id, focus, modified) in [("local_a", 100.0, 200.0), ("local_b", 150.0, 160.0), ("local_c", 50.0, 300.0)] {
@@ -93,6 +121,19 @@ struct DesktopMetadataReaderTests {
         let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: Date.init)
 
         #expect(reader.newestFocusedSessionID() == SessionID("local_b"))
+    }
+
+    @Test func newestFocusScanStopsAfterMaximumNumberOfFiles() throws {
+        let folder = try FixtureFolder()
+        for index in 0...DesktopMetadataReader.maxScannedFiles {
+            let id = index == 0 ? "local_focused" : "local_unfocused\(index)"
+            let overrides: [String: Any] = ["lastFocusedAt": index == 0 ? Fixture.epochMilliseconds(100) : NSNull()]
+            let file = try folder.writeDesktopMetadata(hostSessionId: id, overrides: overrides)
+            try FileManager.default.setAttributes([.modificationDate: Fixture.date(200 + Double(index))], ofItemAtPath: file.path)
+        }
+        let reader = DesktopMetadataReader(rootDirectory: folder.desktopSessionsDirectory, reloadInterval: 60, now: Date.init)
+
+        #expect(reader.newestFocusedSessionID() == nil)
     }
 
     @Test func findsNoNewestFocusWithoutFiles() throws {
