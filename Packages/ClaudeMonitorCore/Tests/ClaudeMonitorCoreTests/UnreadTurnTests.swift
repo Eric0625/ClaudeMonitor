@@ -121,7 +121,7 @@ struct UnreadTurnTests {
 
     private let otherID = SessionID("local_other-session")
 
-    /// `busyID` focused at -10, `otherID` at -20. Both turns end while Claude is in the background.
+    /// Two turns that end while Claude is in the background.
     private func harnessWithTwoUnreadSessions(metadataReloadInterval: TimeInterval = 0) throws -> MonitorHarness {
         let harness = try MonitorHarness(metadataReloadInterval: metadataReloadInterval)
         try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
@@ -500,7 +500,7 @@ struct UnreadTurnTests {
         #expect(harness.notifications.posted.count == 1)
     }
 
-    /// The user selects the parent and then `otherID`. Claude writes the focus of the side chat after the focus of `otherID`.
+    /// Side chat focus written after the focus of `otherID`.
     private func harnessWithSideChatFocusWrittenAfterOtherSession() throws -> MonitorHarness {
         let harness = try MonitorHarness()
         try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
