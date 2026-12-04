@@ -476,6 +476,26 @@ struct UnreadTurnTests {
         #expect(harness.notifications.posted.isEmpty)
     }
 
+    @Test func turnEndingInOlderSideChatOfShownSessionIsUnread() throws {
+        let harness = try harnessWithFocusedSideChat()
+        let newerSideChatID = "local_newer-side-chat"
+        try harness.writeSession("session-busy", pid: 103, status: "idle", at: -60, overrides: ["hostSessionId": newerSideChatID])
+        try harness.folder.writeDesktopMetadata(
+            hostSessionId: newerSideChatID,
+            overrides: [
+                "lastFocusedAt": Fixture.epochMilliseconds(-5),
+                "spawnedFrom": Fixture.sideChatSpawnedFrom(parent: Fixture.busySessionID),
+            ]
+        )
+        harness.refresh()
+        harness.isClaudeFrontmost = true
+
+        try harness.completeTurn(pid: 102, from: 0, to: 95, hostSessionId: sideChatID.rawValue)
+
+        #expect(isUnread(harness, sideChatID) == true)
+        #expect(harness.notifications.posted.count == 1)
+    }
+
     @Test func turnEndingInSideChatFocusedBeforeItsParentIsUnread() throws {
         let harness = try MonitorHarness()
         try harness.writeSession("session-busy", pid: 100, status: "idle", at: -60)
@@ -601,16 +621,18 @@ struct UnreadTurnTests {
         #expect(isUnread(harness, otherID) == true)
     }
 
-    @Test func parentWithoutLiveProcessStaysUnreadWhileUserIsOnOtherSession() throws {
+    @Test func otherSessionBecomesReadAfterDwellWhileParentWithoutLiveProcessStaysUnread() throws {
         let harness = try harnessWithSideChatFocusWrittenAfterOtherSession()
         try harness.completeTurn(pid: 100, from: 0, to: 95)
         try harness.folder.removeSession(pid: 100)
         harness.refresh()
+        try harness.completeTurn(pid: 101, from: 0, to: 96, hostSessionId: otherID.rawValue)
 
         harness.isClaudeFrontmost = true
         refresh(harness, times: 10)
 
         #expect(isUnread(harness) == true)
+        #expect(isUnread(harness, otherID) == false)
     }
 
     @Test func otherSessionStaysUnreadWhileParentWithoutLiveProcessShowsFocusedSideChat() throws {
