@@ -15,7 +15,7 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
 - When the pointer stays on the icon, or when you click the icon, a panel shows the running sessions and the recently finished sessions.
 - Right-click or Control-click the icon to show a menu with **Launch at Login** and **Quit Claude Monitor**.
 - "Recently finished" shows the latest completed turn of each session, for the 10 most recent sessions. A session that starts a new turn moves to "Running". Thus each session shows only one time.
-- A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor.
+- A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
 - The app only reads local files. It does not send data over the network.
 
@@ -438,9 +438,10 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
 - The app shows only sessions of the Claude desktop app. VS Code and terminal sessions are filtered out.
 - When a whole turn starts and ends between two reads, the app does not know its duration. The notification then shows only the title.
 - The "Recently finished" list starts empty each time the app starts.
-- The app cannot see which session you look at. It uses the session with the newest `lastFocusedAt` when Claude is the frontmost app. This causes two errors:
+- The app cannot see which session you look at. When Claude is the frontmost app, it finds the shown session from the `lastFocusedAt` values (see [Unread turns](#unread-turns)). This causes these errors:
   - When the Claude app shows more than one session, for example in split view, a turn that ends in a session that you did not open last stays unread.
   - When Claude is the frontmost app but shows a different screen, for example its settings, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
+  - When you open a side chat as a normal session in the main pane of the Claude app, the app counts it as its parent session. A turn that ends in the side chat then stays unread.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.
 - When the first read of a turn shows `waiting`, the app uses the start of the wait as the turn start. The time since the turn started and the duration are then too short.
 - A change from an unknown status to `idle` is not a completed turn, unless the app saw `busy` or `waiting` before it. This prevents false notifications for states that are not turns.
