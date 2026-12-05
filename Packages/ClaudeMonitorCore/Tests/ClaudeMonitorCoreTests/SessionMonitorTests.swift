@@ -256,6 +256,18 @@ struct SessionMonitorTests {
         #expect(harness.monitor.openTarget(for: busyID) == .activateClaude)
     }
 
+    @Test func openTargetChecksFileOfSessionOnce() throws {
+        let fileManager = CountingFileManager()
+        let harness = try MonitorHarness(metadataFileManager: fileManager)
+        try harness.folder.writeDesktopMetadata(hostSessionId: Fixture.busySessionID)
+        _ = harness.monitor.openTarget(for: busyID)
+
+        fileManager.attributeReads = 0
+        _ = harness.monitor.openTarget(for: busyID)
+
+        #expect(fileManager.attributeReads == 1)
+    }
+
     @Test func sideChatOpensItsParentSession() throws {
         let harness = try MonitorHarness()
         try harness.folder.writeDesktopMetadata(hostSessionId: Fixture.idleSessionID)

@@ -17,6 +17,16 @@ final class RecordingNotificationPoster: NotificationPosting {
     }
 }
 
+/// Counts the reads of file attributes, one for each metadata file check.
+final class CountingFileManager: FileManager, @unchecked Sendable {
+    var attributeReads = 0
+
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        attributeReads += 1
+        return try super.attributesOfItem(atPath: path)
+    }
+}
+
 final class TestClock {
     var now: Date
 
@@ -44,7 +54,11 @@ final class MonitorHarness {
         set { frontmost.isClaudeFrontmost = newValue }
     }
 
-    init(visibleSurfaces: Set<SessionSurface> = [.desktop]) throws {
+    init(
+        visibleSurfaces: Set<SessionSurface> = [.desktop],
+        metadataReloadInterval: TimeInterval = 0,
+        metadataFileManager: FileManager = .default
+    ) throws {
         let folder = try FixtureFolder()
         self.folder = folder
         let clock = self.clock
@@ -54,12 +68,13 @@ final class MonitorHarness {
                 sessionsDirectory: folder.sessionsDirectory,
                 desktopSessionsDirectory: folder.desktopSessionsDirectory,
                 visibleSurfaces: visibleSurfaces,
-                metadataReloadInterval: 0
+                metadataReloadInterval: metadataReloadInterval
             ),
             processInspector: processes,
             notificationPoster: notifications,
             now: { clock.now },
-            isClaudeFrontmost: { frontmost.isClaudeFrontmost }
+            isClaudeFrontmost: { frontmost.isClaudeFrontmost },
+            metadataFileManager: metadataFileManager
         )
     }
 

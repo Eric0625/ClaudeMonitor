@@ -43,8 +43,10 @@ public final class DesktopMetadataReader {
     private let fileManager: FileManager
     private var files: [SessionID: CachedFile] = [:]
     private var lastMissAt: [SessionID: Date] = [:]
+    /// The maximum number of files that `newestFocusedSessionID()` reads.
+    static let maxScannedFiles = 50
 
-    /// - Parameter reloadInterval: The minimum time between two reads of the same file.
+    /// - Parameter reloadInterval: The minimum time between two reads of the same file by `metadata(for:)`.
     public init(
         rootDirectory: URL,
         reloadInterval: TimeInterval,
@@ -58,14 +60,23 @@ public final class DesktopMetadataReader {
     }
 
     public func metadata(for id: SessionID) -> DesktopSessionMetadata? {
+        metadata(for: id, reloadInterval: reloadInterval)
+    }
+
+    /// Metadata without the reload interval.
+    func latestMetadata(for id: SessionID) -> DesktopSessionMetadata? {
+        metadata(for: id, reloadInterval: 0)
+    }
+
+    private func metadata(for id: SessionID, reloadInterval: TimeInterval) -> DesktopSessionMetadata? {
         guard id.isDesktopSessionID else { return nil }
 
         if var cached = files[id] {
             guard let modificationDate = modificationDate(of: cached.url) else {
                 files[id] = nil
-                return locateAndRead(id)
+                return locateAndRead(id, reloadInterval: reloadInterval)
             }
-            if modificationDate != cached.modificationDate, now().timeIntervalSince(cached.readAt) >= reloadInterval {
+            if modificationDate != cached.modificationDate, isStale(cached.readAt, reloadInterval: reloadInterval) {
                 cached.readAt = now()
                 if let metadata = Self.read(cached.url) {
                     cached.metadata = metadata
@@ -75,11 +86,45 @@ public final class DesktopMetadataReader {
             }
             return cached.metadata
         }
-        return locateAndRead(id)
+        return locateAndRead(id, reloadInterval: reloadInterval)
     }
 
-    private func locateAndRead(_ id: SessionID) -> DesktopSessionMetadata? {
-        if let missAt = lastMissAt[id], now().timeIntervalSince(missAt) < reloadInterval {
+    /// The session with the newest `lastFocusedAt` in the files that changed last.
+    func newestFocusedSessionID() -> SessionID? {
+        let files = subdirectories(of: rootDirectory)
+            .flatMap(subdirectories(of:))
+            .flatMap(jsonFiles(in:))
+            .compactMap { url in modificationDate(of: url).map { (url: url, modificationDate: $0) } }
+            .sorted { $0.modificationDate > $1.modificationDate }
+            .prefix(Self.maxScannedFiles)
+        var newest: (id: SessionID, focusedAt: Date)?
+        for file in files {
+            // A file that changed before this focus cannot have a newer focus.
+            if let newest, file.modificationDate < newest.focusedAt {
+                break
+            }
+            let id = SessionID(file.url.deletingPathExtension().lastPathComponent)
+            guard
+                id.isDesktopSessionID,
+                let metadata = Self.read(file.url)
+            else {
+                continue
+            }
+            self.files[id] = CachedFile(url: file.url, modificationDate: file.modificationDate, readAt: now(), metadata: metadata)
+            if let focusedAt = metadata.lastFocusedAt, focusedAt > newest?.focusedAt ?? .distantPast {
+                newest = (id, focusedAt)
+            }
+        }
+        return newest?.id
+    }
+
+    private func jsonFiles(in url: URL) -> [URL] {
+        let contents = (try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return contents.filter { $0.pathExtension == "json" }
+    }
+
+    private func locateAndRead(_ id: SessionID, reloadInterval: TimeInterval) -> DesktopSessionMetadata? {
+        if let missAt = lastMissAt[id], !isStale(missAt, reloadInterval: reloadInterval) {
             return nil
         }
         guard let url = locate(id) else {
@@ -90,6 +135,12 @@ public final class DesktopMetadataReader {
         let metadata = Self.read(url)
         files[id] = CachedFile(url: url, modificationDate: modificationDate(of: url), readAt: now(), metadata: metadata)
         return metadata
+    }
+
+    /// A date after now is stale, because the clock moved back.
+    private func isStale(_ date: Date, reloadInterval: TimeInterval) -> Bool {
+        let age = now().timeIntervalSince(date)
+        return age >= reloadInterval || age < 0
     }
 
     private func locate(_ id: SessionID) -> URL? {
