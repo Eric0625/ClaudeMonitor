@@ -128,12 +128,23 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func configureMenu() {
         menu.delegate = self
+        menu.addItem(NSMenuItem(title: Self.versionTitle, action: nil, keyEquivalent: ""))
+        menu.addItem(.separator())
         launchAtLoginItem.target = self
         menu.addItem(launchAtLoginItem)
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "Quit Claude Monitor", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
+
+    private static var versionTitle: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        #if DEBUG
+        return VersionText.menuTitle(version: version, isDebugBuild: true)
+        #else
+        return VersionText.menuTitle(version: version, isDebugBuild: false)
+        #endif
     }
 
     @objc private func buttonClicked() {

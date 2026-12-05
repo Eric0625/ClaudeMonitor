@@ -13,7 +13,7 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
   | Bell and a red badge with a number | The number of unread rows in "Recently finished". It shows next to the sparkle or the raised hand, or alone when no session runs. |
   | Warning triangle | At least one session file has an unknown format and no session file has a known format. The icon then shows no number, no bell, and no badge. |
 - When the pointer stays on the icon, or when you click the icon, a panel shows the running sessions and the recently finished sessions.
-- Right-click or Control-click the icon to show a menu with **Launch at Login** and **Quit Claude Monitor**.
+- Right-click or Control-click the icon to show a menu with the app version, **Launch at Login**, and **Quit Claude Monitor**.
 - "Recently finished" shows the latest completed turn of each session, for the 10 most recent sessions. A session that starts a new turn moves to "Running". Thus each session shows only one time.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
@@ -87,7 +87,7 @@ open build/DerivedData/Build/Products/Debug/ClaudeMonitor.app
 
 ### Debug build beside the installed app
 
-The Debug configuration makes a separate app, "Claude Monitor Dev", with the bundle ID `com.ericyuan.ClaudeMonitor.debug`. The Release configuration makes the published app, "Claude Monitor", with the bundle ID `com.ericyuan.ClaudeMonitor`.
+The Debug configuration makes a separate app, "Claude Monitor Dev", with the bundle ID `com.ericyuan.ClaudeMonitor.debug`. The Release configuration makes the published app, "Claude Monitor", with the bundle ID `com.ericyuan.ClaudeMonitor`. The menu of the menu bar icon shows "(Debug)" after the version of a Debug build.
 
 Thus you can run a Debug build while the app that you installed with Homebrew runs. Each app has its own:
 
@@ -432,6 +432,7 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
 | `HoverPresenter.swift` | The open and close timing of the panel. |
 | `SessionRefreshDriver.swift` | The timer and the folder watcher. |
 | `TimeText.swift` | The text of durations and relative times. |
+| `VersionText.swift` | The version text of the menu bar icon menu. |
 
 ## Known limits of version 1
 
