@@ -56,6 +56,22 @@ struct TimeTextTests {
     }
 }
 
+struct VersionTextTests {
+    @Test func releaseBuildShowsVersion() {
+        #expect(VersionText.menuTitle(version: "1.0.0", isDebugBuild: false) == "Version 1.0.0")
+    }
+
+    @Test func debugBuildShowsDebugAfterVersion() {
+        #expect(VersionText.menuTitle(version: "1.0.0", isDebugBuild: true) == "Version 1.0.0 (Debug)")
+    }
+
+    @Test(arguments: [nil, ""])
+    func missingVersionShowsUnknown(version: String?) {
+        #expect(VersionText.menuTitle(version: version, isDebugBuild: false) == "Version unknown")
+        #expect(VersionText.menuTitle(version: version, isDebugBuild: true) == "Version unknown (Debug)")
+    }
+}
+
 struct ClaudePathsTests {
     @Test func usesHomeFolderByDefault() {
         let home = URL(fileURLWithPath: "/Users/me", isDirectory: true)

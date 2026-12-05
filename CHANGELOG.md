@@ -4,6 +4,10 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+### Added
+
+- The menu of the menu bar icon shows the version of the app.
+
 ### Fixed
 
 - A finished turn stayed unread when you returned to the Claude app and the app already showed that session. Now the turn is read when the Claude app stays in front with that session in its main pane for about seven seconds.
