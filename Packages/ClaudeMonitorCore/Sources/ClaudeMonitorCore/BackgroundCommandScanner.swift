@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 
 /// A background shell that Claude Code started for a session.
@@ -24,6 +23,7 @@ public struct TerminalCommand: Identifiable, Equatable, Sendable {
     public var startedAt: Date { group.leader.startedAt }
 }
 
+/// The result of an interrupt of a Terminal command. `failed(errno:)` holds the `errno` value that `sendSignal` returned.
 public enum TerminalInterruptResult: Equatable, Sendable {
     case sent
     case commandChanged
@@ -40,9 +40,8 @@ struct BackgroundScan: Equatable {
 /// Finds the background shells of sessions and the foreground commands of Terminal tabs.
 final class BackgroundCommandScanner {
     private let processTable: ProcessTable
-    /// The command of each child process that was read. `nil` text means the child is not a Claude Code shell.
+    /// The command of each child process whose arguments were read. `nil` text means the child is not a Claude Code shell.
     private var shellTexts: [ProcessIdentity: String?] = [:]
-    private var terminalTexts: [ProcessIdentity: String] = [:]
 
     init(processTable: ProcessTable) {
         self.processTable = processTable
@@ -50,7 +49,6 @@ final class BackgroundCommandScanner {
 
     func scan(idleSessionPIDs: [Int32], claudeAppPIDs: [Int32]) -> BackgroundScan {
         var seenShells: Set<ProcessIdentity> = []
-        var seenLeaders: Set<ProcessIdentity> = []
 
         var commandsBySessionPID: [Int32: [BackgroundCommand]] = [:]
         for sessionPID in idleSessionPIDs {
@@ -62,12 +60,9 @@ final class BackgroundCommandScanner {
 
         var terminals: [TerminalCommand] = []
         for appPID in claudeAppPIDs {
-            for helperPID in processTable.childPIDs(of: appPID) {
-                for shellPID in processTable.childPIDs(of: helperPID) {
-                    if let terminal = terminalCommand(ofShell: shellPID, seen: &seenLeaders) {
-                        terminals.append(terminal)
-                    }
-                }
+            for childPID in processTable.childPIDs(of: appPID) {
+                let candidatePIDs = [childPID] + processTable.childPIDs(of: childPID)
+                terminals += candidatePIDs.compactMap { terminalCommand(ofShell: $0) }
             }
         }
         terminals.sort {
@@ -75,7 +70,6 @@ final class BackgroundCommandScanner {
         }
 
         shellTexts = shellTexts.filter { seenShells.contains($0.key) }
-        terminalTexts = terminalTexts.filter { seenLeaders.contains($0.key) }
         return BackgroundScan(commandsBySessionPID: commandsBySessionPID, terminals: terminals)
     }
 
@@ -85,7 +79,9 @@ final class BackgroundCommandScanner {
               shell.identity == group.shell,
               shell.terminalForegroundGroupID == group.processGroupID,
               let leader = processTable.entry(pid: group.processGroupID),
-              leader.identity == group.leader
+              leader.identity == group.leader,
+              leader.processGroupID == group.processGroupID,
+              group.processGroupID > 1
         else { return .commandChanged }
         let result = sendSignal(group.processGroupID)
         return result == 0 ? .sent : .failed(errno: result)
@@ -99,9 +95,11 @@ final class BackgroundCommandScanner {
             let text: String?
             if let cached = shellTexts[identity] {
                 text = cached
-            } else {
-                text = processTable.arguments(pid: childPID).flatMap { CommandText.claudeShellCommand(arguments: $0) }
+            } else if let arguments = processTable.arguments(pid: childPID) {
+                text = CommandText.claudeShellCommand(arguments: arguments)
                 shellTexts[identity] = .some(text)
+            } else {
+                text = nil
             }
             if let text {
                 commands.append(BackgroundCommand(shell: identity, text: text))
@@ -110,21 +108,16 @@ final class BackgroundCommandScanner {
         return commands.sorted { ($0.startedAt, $0.shell.pid) < ($1.startedAt, $1.shell.pid) }
     }
 
-    private func terminalCommand(ofShell shellPID: Int32, seen: inout Set<ProcessIdentity>) -> TerminalCommand? {
+    private func terminalCommand(ofShell shellPID: Int32) -> TerminalCommand? {
         guard let shell = processTable.entry(pid: shellPID),
               shell.isSessionLeader,
               let foregroundGroupID = shell.terminalForegroundGroupID,
               foregroundGroupID != shell.processGroupID,
-              let leader = processTable.entry(pid: foregroundGroupID)
+              foregroundGroupID > 1,
+              let leader = processTable.entry(pid: foregroundGroupID),
+              leader.processGroupID == foregroundGroupID
         else { return nil }
-        seen.insert(leader.identity)
-        let text: String
-        if let cached = terminalTexts[leader.identity] {
-            text = cached
-        } else {
-            text = CommandText.terminalCommand(arguments: processTable.arguments(pid: foregroundGroupID))
-            terminalTexts[leader.identity] = text
-        }
+        let text = CommandText.terminalCommand(arguments: processTable.arguments(pid: foregroundGroupID))
         let folder = processTable.currentDirectory(pid: foregroundGroupID) ?? processTable.currentDirectory(pid: shellPID)
         return TerminalCommand(
             group: TerminalForegroundGroup(shell: shell.identity, processGroupID: foregroundGroupID, leader: leader.identity),

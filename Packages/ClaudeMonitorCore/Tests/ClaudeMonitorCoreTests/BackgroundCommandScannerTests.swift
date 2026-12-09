@@ -152,16 +152,92 @@ private enum GroupChange: CaseIterable {
         #expect(scan(table).terminals.map(\.group.leader.pid) == [41, 40])
     }
 
-    @Test func cachesTerminalTextAndForgetsUnseenProcesses() {
+    @Test func readsTerminalTextOnEachScan() {
         let table = makeTable()
         addTerminal(table)
         let scanner = BackgroundCommandScanner(processTable: table)
         _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [1])
         _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [1])
-        #expect(table.argumentReads.filter { $0 == 40 }.count == 1)
-        _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [])
-        _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [1])
         #expect(table.argumentReads.filter { $0 == 40 }.count == 2)
+    }
+
+    @Test func forgetsCachedTextOfUnseenProcesses() {
+        let table = makeTable()
+        addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(5))
+        let scanner = BackgroundCommandScanner(processTable: table)
+        _ = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [])
+        _ = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        #expect(table.argumentReads.filter { $0 == 11 }.count == 2)
+    }
+
+    @Test func failedArgumentReadIsReadAgain() {
+        let table = makeTable()
+        table.addProcess(pid: 11, parent: 10, startedAt: at(5), arguments: nil)
+        let scanner = BackgroundCommandScanner(processTable: table)
+        let first = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        #expect(first.commandsBySessionPID[10] == nil)
+        addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(5))
+        let second = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        #expect(second.commandsBySessionPID[10]?.map(\.text) == ["sleep 600"])
+    }
+
+    @Test func findsTerminalShellThatIsDirectChildOfClaudeApp() {
+        let table = makeTable()
+        addTerminal(table, parent: 1)
+        #expect(scan(table).terminals.map(\.group.shell.pid) == [3])
+    }
+
+    @Test(arguments: [Int32(0), 1])
+    func foregroundGroupOfSystemProcessHasNoRow(_ groupID: Int32) {
+        let table = makeTable()
+        addTerminal(table, leader: groupID)
+        #expect(scan(table).terminals.isEmpty)
+    }
+
+    @Test func leaderOutsideForegroundGroupHasNoRow() {
+        let table = makeTable()
+        addTerminal(table)
+        table.removeProcess(pid: 40)
+        table.addProcess(pid: 40, parent: 3, startedAt: at(30), arguments: ["vim"], processGroupID: 99)
+        #expect(scan(table).terminals.isEmpty)
+    }
+
+    @Test func interruptSkipsLeaderOfAnotherProcessGroup() throws {
+        let table = makeTable()
+        addTerminal(table)
+        let group = try firstGroup(table)
+        table.removeProcess(pid: 40)
+        table.addProcess(pid: 40, parent: 3, startedAt: at(30), arguments: ["vim"], processGroupID: 99)
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
+    }
+
+    @Test(arguments: [Int32(0), 1])
+    func interruptSkipsSystemProcessGroup(_ groupID: Int32) {
+        let table = makeTable()
+        table.addProcess(
+            pid: 3, parent: 2, startedAt: at(3), arguments: ["-zsh"],
+            processGroupID: 3, isSessionLeader: true, terminalForegroundGroupID: groupID
+        )
+        table.addProcess(pid: groupID, parent: 3, startedAt: at(30), arguments: ["x"], processGroupID: groupID)
+        let group = TerminalForegroundGroup(
+            shell: ProcessIdentity(pid: 3, startedAt: at(3)),
+            processGroupID: groupID,
+            leader: ProcessIdentity(pid: groupID, startedAt: at(30))
+        )
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
     }
 
     private func firstGroup(_ table: FakeProcessTable) throws -> TerminalForegroundGroup {
