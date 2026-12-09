@@ -19,7 +19,8 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
   - A session row. It shows a session whose turn ended while a background command still runs. The row shows the session title, the oldest command, and its run time. When the session has more commands, the row shows "+" and the number of the other commands. A session with background commands moves from "Recently finished" to "Background". It goes back to "Recently finished" when its last background command stops. A click on the row opens the session.
   - A Terminal row. It shows a command that runs in the foreground of a Terminal tab of the Claude app, with its folder and run time. A click on the row brings the Claude app to the front.
 - A Terminal row has a **Stop…** button. The button opens an alert. When you select **Stop** in the alert, the app sends Ctrl+C (`SIGINT`) to the command. When you select **Cancel**, the app does nothing. A command can ignore Ctrl+C. Then its row stays, and you can use **Stop…** again.
-- A side chat shows the tag "Side chat" in its row. Its second line shows "in" and the title of its parent session.
+- A side chat shows the tag "Side chat" in its row. Its second line shows "in" and the title of its parent session. When the parent session is unknown or archived, the second line shows the folder name.
+- A session row in "Background" shows an accent color symbol and a bold title until you open the session after its turn ended.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
 - The app reads local files. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
@@ -428,6 +429,9 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
 | `SessionRecord.swift` | `SessionRecord`, `SessionID`, and `SessionSurface`. |
 | `SessionStatus.swift` | `SessionStatus` and `WaitingReason`. |
 | `ProcessInspector.swift` | The liveness check of a session process. |
+| `ProcessTable.swift` | The kernel data of each process, and the identity of a process from its PID and start time. |
+| `CommandText.swift` | The one-line command text of a Claude Code shell or a Terminal command. |
+| `BackgroundCommandScanner.swift` | Finds the background commands of sessions and the Terminal commands, and sends the interrupt after a check. |
 | `LiveSessionFilter.swift` | Keeps the records of live processes on visible surfaces, one record for each session. |
 | `SessionStore.swift` | The only owner of state transitions. Finds completed turns. |
 | `DesktopMetadataReader.swift` | Reads the desktop session metadata. |
@@ -449,6 +453,7 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
   - When the Claude app shows more than one session, for example in split view, a turn that ends in a session that you did not open last stays unread.
   - When Claude is the frontmost app but shows a different screen, for example its settings, or shows no window, for example after you closed or minimized it, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
   - When you open a side chat as a normal session in the main pane of the Claude app, the app counts it as its parent session. Thus the app thinks that Claude still shows the session that you opened before the side chat. A turn that ends in that session is read with no notification, and an unread turn of that session becomes read after 7 seconds. A turn that ends in the side chat is read only when you opened its parent just before the side chat.
+- A Terminal command shows no row when the first process of its foreground pipeline has ended, for example `cat x | server` after `cat` ends.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.
 - When the first read of a turn shows `waiting`, the app uses the start of the wait as the turn start. The time since the turn started and the duration are then too short.
 - A change from an unknown status to `idle` is not a completed turn, unless the app saw `busy` or `waiting` before it. This prevents false notifications for states that are not turns.
