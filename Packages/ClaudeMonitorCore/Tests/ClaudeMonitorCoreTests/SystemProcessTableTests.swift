@@ -65,10 +65,14 @@ struct SystemProcessTableTests {
         process.waitUntilExit()
     }
 
+    private func isReadySleep(_ pid: Int32) -> Bool {
+        table.arguments(pid: pid) == ["/bin/sleep", "30"] && table.entry(pid: pid)?.isSessionLeader == true
+    }
+
     private func waitForChild(of pid: Int32) -> Int32? {
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {
-            if let child = table.childPIDs(of: pid).first { return child }
+            for child in table.childPIDs(of: pid) where isReadySleep(child) { return child }
             Thread.sleep(forTimeInterval: 0.05)
         }
         return nil
