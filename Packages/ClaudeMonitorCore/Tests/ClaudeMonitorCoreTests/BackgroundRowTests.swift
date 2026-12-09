@@ -79,11 +79,11 @@ struct BackgroundRowTests {
 
     @Test func backgroundRowsAreOrderedByFirstCommandStart() throws {
         let harness = try idleHarness()
-        try harness.writeSession("session-idle", pid: 101, status: "busy", at: 30)
+        try harness.writeSession("session-idle", pid: 99, status: "busy", at: 30)
         harness.refresh()
-        try harness.writeSession("session-idle", pid: 101, status: "idle", at: 40)
+        try harness.writeSession("session-idle", pid: 99, status: "idle", at: 40)
         harness.refresh()
-        harness.addClaudeShell(sessionPID: 101, shellPID: 201, command: "tail -f log", startedAt: 60)
+        harness.addClaudeShell(sessionPID: 99, shellPID: 201, command: "tail -f log", startedAt: 60)
         harness.addClaudeShell(sessionPID: 100, shellPID: 200, command: "sleep 600", startedAt: 50)
 
         harness.refresh()
