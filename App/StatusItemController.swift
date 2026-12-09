@@ -23,6 +23,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 dismissPanel()
                 monitor?.markViewed(id)
                 openSession(target)
+            },
+            activateClaude: {
+                dismissPanel()
+                SessionOpener.open(.activateClaude)
             }
         )
         super.init()
