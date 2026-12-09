@@ -60,6 +60,16 @@ enum Fixture {
         baseTime.addingTimeInterval(seconds)
     }
 
+    /// Arguments of the shell that Claude Code starts for a Bash tool command.
+    static func claudeShellArguments(command: String) -> [String] {
+        let escaped = command.replacingOccurrences(of: "'", with: "'\\''")
+        return [
+            "/bin/zsh",
+            "-c",
+            "source /Users/me/.claude/shell-snapshots/snapshot-zsh-1796847230294-rlzhku.sh 2>/dev/null || true && eval '\(escaped)' < /dev/null && pwd -P >| /tmp/claude-bd5f-cwd",
+        ]
+    }
+
     static let baseTime = Date(timeIntervalSince1970: 1_793_924_000)
 }
 
