@@ -10,14 +10,19 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
   | Dimmed sparkle | No session runs and no session is unread. |
   | Sparkle and a number | The number of running sessions. |
   | Raised hand and a number | One or more sessions wait for you. The number is the count of all running sessions. |
-  | Bell and a red badge with a number | The number of unread rows in "Recently finished". It shows next to the sparkle or the raised hand, or alone when no session runs. |
+  | Bell and a red badge with a number | The number of unread rows in "Recently finished" and "Background". It shows next to the sparkle or the raised hand, or alone when no session runs. |
   | Warning triangle | At least one session file has an unknown format and no session file has a known format. The icon then shows no number, no bell, and no badge. |
-- When the pointer stays on the icon, or when you click the icon, a panel shows the running sessions and the recently finished sessions.
+- When the pointer stays on the icon, or when you click the icon, a panel shows the running sessions, the sessions with background commands, and the recently finished sessions.
 - Right-click or Control-click the icon to show a menu with the app version, **Launch at Login**, and **Quit Claude Monitor**.
 - "Recently finished" shows the latest completed turn of each session, for the 10 most recent sessions. A session that starts a new turn moves to "Running". Thus each session shows only one time.
+- "Background" shows two kinds of rows:
+  - A session row. It shows a session whose turn ended while a background command still runs. The row shows the session title, the oldest command, and its run time. When the session has more commands, the row shows "+" and the number of the other commands. A session with background commands moves from "Recently finished" to "Background". It goes back to "Recently finished" when its last background command stops. A click on the row opens the session.
+  - A Terminal row. It shows a command that runs in the foreground of a Terminal tab of the Claude app, with its folder and run time. A click on the row brings the Claude app to the front.
+- A Terminal row has a **Stop…** button. The button opens an alert. When you select **Stop** in the alert, the app sends Ctrl+C (`SIGINT`) to the command. When you select **Cancel**, the app does nothing. A command can ignore Ctrl+C. Then its row stays, and you can use **Stop…** again.
+- A side chat shows the tag "Side chat" in its row. Its second line shows "in" and the title of its parent session.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
-- The app only reads local files. It does not send data over the network.
+- The app reads local files. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
 
 ## Install
 
@@ -406,6 +411,7 @@ Files in `App/`:
 | `UnreadBadge.swift` | The bell and the red unread badge in the menu bar. |
 | `SessionPanelController.swift` | The non-activating `NSPanel` below the icon. |
 | `SessionPanelView.swift` | The SwiftUI content of the panel. |
+| `TerminalStopAlert.swift` | The confirmation alert of **Stop…**. |
 | `UserNotificationPoster.swift` | Posts notifications and handles clicks on them. |
 | `SessionOpener.swift` | Opens a session in the Claude app. |
 | `LaunchAtLogin.swift` | The **Launch at Login** setting. |

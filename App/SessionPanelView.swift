@@ -29,6 +29,7 @@ enum PanelMetrics {
 struct PanelActions {
     var openSession: (SessionID, SessionOpenTarget) -> Void
     var activateClaude: () -> Void
+    var stopTerminalCommand: (TerminalCommand) -> Void
     var quit: () -> Void
     var sizeChanged: (CGSize) -> Void
 }
@@ -59,7 +60,8 @@ struct SessionPanelView: View {
                                 section: state.background,
                                 now: context.date,
                                 open: actions.openSession,
-                                activateClaude: actions.activateClaude
+                                activateClaude: actions.activateClaude,
+                                stop: actions.stopTerminalCommand
                             )
                             Divider()
                                 .frame(height: PanelMetrics.dividerHeight)
@@ -230,6 +232,7 @@ private struct BackgroundSectionView: View {
     let now: Date
     let open: (SessionID, SessionOpenTarget) -> Void
     let activateClaude: () -> Void
+    let stop: (TerminalCommand) -> Void
 
     var body: some View {
         SectionHeader(title: "Background", count: section.rowCount)
@@ -239,7 +242,7 @@ private struct BackgroundSectionView: View {
             }
         }
         ForEach(section.terminals) { command in
-            TerminalRow(command: command, now: now, activateClaude: activateClaude)
+            TerminalRow(command: command, now: now, activateClaude: activateClaude, stop: stop)
         }
     }
 
@@ -296,35 +299,35 @@ private struct TerminalRow: View {
     let command: TerminalCommand
     let now: Date
     let activateClaude: () -> Void
+    let stop: (TerminalCommand) -> Void
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: activateClaude) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "apple.terminal")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(command.text)
-                            .font(.body.monospaced())
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Text(command.folderName.isEmpty ? "Terminal tab" : "Terminal tab · \(command.folderName)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    Text(TimeText.duration(now.timeIntervalSince(command.startedAt)))
-                        .font(.callout)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "apple.terminal")
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(command.text)
+                    .font(.body.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(command.folderName.isEmpty ? "Terminal tab" : "Terminal tab · \(command.folderName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Brings the Claude app to the front")
+            Spacer(minLength: 8)
+            Text(TimeText.duration(now.timeIntervalSince(command.startedAt)))
+                .font(.callout)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            Button("Stop…") { stop(command) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.red)
+                .fixedSize()
+                .accessibilityLabel("Stop command")
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -333,10 +336,14 @@ private struct TerminalRow: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color.secondary.opacity(isHovered ? 0.16 : 0.08))
         )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: activateClaude)
         .padding(.horizontal, 6)
         .frame(height: PanelMetrics.rowHeight)
         .onHover { isHovered = $0 }
         .help(command.text)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Brings the Claude app to the front")
     }
 }
 

@@ -47,7 +47,8 @@ final class SessionPanelController {
         monitor: SessionMonitor,
         launchAtLogin: LaunchAtLogin,
         openSession: @escaping (SessionID, SessionOpenTarget) -> Void,
-        activateClaude: @escaping () -> Void
+        activateClaude: @escaping () -> Void,
+        stopTerminalCommand: @escaping (TerminalCommand) -> Void
     ) {
         let effectView = NSVisualEffectView()
         effectView.material = .popover
@@ -63,6 +64,7 @@ final class SessionPanelController {
             actions: PanelActions(
                 openSession: openSession,
                 activateClaude: activateClaude,
+                stopTerminalCommand: stopTerminalCommand,
                 quit: { NSApp.terminate(nil) },
                 sizeChanged: { sizeChanged($0) }
             )
