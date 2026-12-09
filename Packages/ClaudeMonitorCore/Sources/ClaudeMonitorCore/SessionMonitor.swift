@@ -164,7 +164,7 @@ public final class SessionMonitor {
         publishPanelState()
     }
 
-    /// Sends `SIGINT` to the foreground process group of a Terminal tab only when the same group and leader are still in the foreground.
+    /// Calls `sendSignal` with the process group ID only when the same group with the same leader is still in the foreground of the Terminal tab. `sendSignal` returns 0 or an `errno` value.
     public func interruptTerminalCommand(
         _ group: TerminalForegroundGroup,
         sendSignal: (Int32) -> Int32

@@ -104,7 +104,7 @@ public struct PanelState: Equatable, Sendable {
     public var running: [RunningSessionRow]
     /// Idle sessions with background commands, and Terminal commands of the Claude app.
     public var background: BackgroundSection
-    /// The latest completed turn of each session that does not run now, newest first.
+    /// The latest completed turn of each session that is not in `running` or `background`, newest first.
     public var recentlyFinished: [FinishedTurnRow]
     /// Set when no session file has a known format.
     public var formatWarning: String?

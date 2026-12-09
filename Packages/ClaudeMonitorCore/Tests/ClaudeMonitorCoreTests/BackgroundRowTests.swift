@@ -77,6 +77,36 @@ struct BackgroundRowTests {
         #expect(state.background.sessions.first?.commands.map(\.text) == ["sleep 600", "tail -f log"])
     }
 
+    @Test func backgroundRowsAreOrderedByFirstCommandStart() throws {
+        let harness = try idleHarness()
+        try harness.writeSession("session-idle", pid: 101, status: "busy", at: 30)
+        harness.refresh()
+        try harness.writeSession("session-idle", pid: 101, status: "idle", at: 40)
+        harness.refresh()
+        harness.addClaudeShell(sessionPID: 101, shellPID: 201, command: "tail -f log", startedAt: 60)
+        harness.addClaudeShell(sessionPID: 100, shellPID: 200, command: "sleep 600", startedAt: 50)
+
+        harness.refresh()
+
+        let state = harness.monitor.panelState
+        #expect(state.background.sessions.map(\.id) == [busyID, SessionID(Fixture.idleSessionID)])
+    }
+
+    @Test func sessionInNewTurnMovesFromBackgroundToRunning() throws {
+        let harness = try idleHarness()
+        harness.addClaudeShell(sessionPID: 100, shellPID: 200, command: "sleep 600", startedAt: 50)
+        harness.refresh()
+        #expect(harness.monitor.panelState.background.sessions.map(\.id) == [busyID])
+
+        try harness.writeSession("session-busy", pid: 100, status: "busy", at: 70)
+        harness.refresh()
+
+        let state = harness.monitor.panelState
+        #expect(state.running.map(\.id) == [busyID])
+        #expect(state.background.isEmpty)
+        #expect(!state.recentlyFinished.map(\.sessionID).contains(busyID))
+    }
+
     @Test func endedShellReturnsSessionToRecentlyFinished() throws {
         let harness = try idleHarness()
         harness.addClaudeShell(sessionPID: 100, shellPID: 200, command: "sleep 600", startedAt: 50)
