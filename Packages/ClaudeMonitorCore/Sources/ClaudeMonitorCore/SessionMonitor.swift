@@ -172,6 +172,14 @@ public final class SessionMonitor {
         return parentID
     }
 
+    /// `nil` for a session that is not a side chat.
+    private func sideChatInfo(for id: SessionID) -> SideChatInfo? {
+        guard let parentID = metadataReader.metadata(for: id)?.sideChatParentID else { return nil }
+        let parent = metadataReader.metadata(for: parentID)
+        let title = parent.flatMap { $0.isArchived ? nil : $0.title?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return SideChatInfo(parentTitle: title?.isEmpty == false ? title : nil)
+    }
+
     /// A turn that ends in the session that Claude shows in front is read.
     /// - Returns: The sessions whose turns the user saw end.
     private func markTurnsSeenAsTheyEnded(_ events: [SessionEvent]) -> Set<SessionID> {
@@ -282,7 +290,8 @@ public final class SessionMonitor {
                 endedAt: turn.endedAt,
                 duration: turn.duration,
                 isUnread: isUnread(turn),
-                openTarget: openTarget(for: turn.sessionID)
+                openTarget: openTarget(for: turn.sessionID),
+                sideChat: sideChatInfo(for: turn.sessionID)
             )
         }
 
@@ -321,7 +330,8 @@ public final class SessionMonitor {
             folderName: session.record.folderName,
             activity: activity,
             turnStartedAt: session.turnStartedAt,
-            openTarget: openTarget(for: session.record.id)
+            openTarget: openTarget(for: session.record.id),
+            sideChat: sideChatInfo(for: session.record.id)
         )
     }
 

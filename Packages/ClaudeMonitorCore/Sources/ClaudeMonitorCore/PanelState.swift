@@ -8,6 +8,12 @@ public enum RunningActivity: Equatable, Sendable {
     case unrecognized(String)
 }
 
+/// Marks a row of a side chat.
+public struct SideChatInfo: Equatable, Sendable {
+    /// The title of the parent session. `nil` when the parent is not known or is archived.
+    public var parentTitle: String?
+}
+
 public struct RunningSessionRow: Identifiable, Equatable, Sendable {
     public var id: SessionID
     public var title: String
@@ -15,6 +21,7 @@ public struct RunningSessionRow: Identifiable, Equatable, Sendable {
     public var activity: RunningActivity
     public var turnStartedAt: Date?
     public var openTarget: SessionOpenTarget
+    public var sideChat: SideChatInfo?
 
     /// The waiting reason, or the raw status value when the app does not know it.
     public var activityText: String? {
@@ -41,6 +48,7 @@ public struct FinishedTurnRow: Identifiable, Equatable, Sendable {
     /// True when the user did not open the session after this turn ended, in Claude or from this app.
     public var isUnread: Bool
     public var openTarget: SessionOpenTarget
+    public var sideChat: SideChatInfo?
 }
 
 /// What the running sessions show in the menu bar.
