@@ -1,9 +1,9 @@
 import Foundation
 
 /// The one-line command text of a process row in the panel.
-public enum CommandText {
-    public static let backgroundFallback = "Background command"
-    public static let terminalFallback = "Terminal command"
+enum CommandText {
+    static let backgroundFallback = "Background command"
+    static let terminalFallback = "Terminal command"
 
     private static let shellNames: Set<String> = ["zsh", "bash", "sh"]
     private static let snapshotMarker = "/shell-snapshots/snapshot-"
@@ -11,7 +11,7 @@ public enum CommandText {
     private static let escapedQuote = #"'\''"#
 
     /// The command of a Claude Code shell. `nil` when the arguments are not a Claude Code shell.
-    public static func claudeShellCommand(arguments: [String]) -> String? {
+    static func claudeShellCommand(arguments: [String]) -> String? {
         guard arguments.count >= 3,
               shellNames.contains(programName(arguments[0])),
               arguments[1] == "-c",
@@ -35,7 +35,7 @@ public enum CommandText {
     }
 
     /// The arguments as one line, with the last path component of the program.
-    public static func terminalCommand(arguments: [String]?) -> String {
+    static func terminalCommand(arguments: [String]?) -> String {
         guard let arguments, let program = arguments.first else { return terminalFallback }
         let line = oneLine(([programName(program)] + arguments.dropFirst()).joined(separator: " "))
         return line.isEmpty ? terminalFallback : line

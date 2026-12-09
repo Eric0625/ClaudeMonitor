@@ -37,4 +37,13 @@ struct CommandTextTests {
         #expect(CommandText.terminalCommand(arguments: nil) == "Terminal command")
         #expect(CommandText.terminalCommand(arguments: []) == "Terminal command")
     }
+
+    @Test func emptyEvalUsesFallback() {
+        let script = "source /Users/me/.claude/shell-snapshots/snapshot-zsh-1.sh && eval '' < /dev/null"
+        #expect(CommandText.claudeShellCommand(arguments: ["/bin/zsh", "-c", script]) == "Background command")
+    }
+
+    @Test func blankTerminalCommandUsesFallback() {
+        #expect(CommandText.terminalCommand(arguments: ["  "]) == "Terminal command")
+    }
 }
