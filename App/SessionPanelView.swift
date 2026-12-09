@@ -304,28 +304,35 @@ private struct TerminalRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "apple.terminal")
-                .foregroundStyle(.secondary)
-                .frame(width: 14)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(command.text)
-                    .font(.body.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Text(command.folderName.isEmpty ? "Terminal tab" : "Terminal tab · \(command.folderName)")
-                    .font(.caption)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "apple.terminal")
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .frame(width: 14)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(command.text)
+                        .font(.body.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(command.folderName.isEmpty ? "Terminal tab" : "Terminal tab · \(command.folderName)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(TimeText.duration(now.timeIntervalSince(command.startedAt)))
+                    .font(.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 8)
-            Text(TimeText.duration(now.timeIntervalSince(command.startedAt)))
-                .font(.callout)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Brings the Claude app to the front")
+            .accessibilityAction { activateClaude() }
             Button("Stop…") { stop(command) }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .tint(.red)
+                .foregroundStyle(.red)
                 .fixedSize()
                 .accessibilityLabel("Stop command")
         }
@@ -342,8 +349,6 @@ private struct TerminalRow: View {
         .frame(height: PanelMetrics.rowHeight)
         .onHover { isHovered = $0 }
         .help(command.text)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Brings the Claude app to the front")
     }
 }
 
