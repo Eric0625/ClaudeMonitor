@@ -9,6 +9,62 @@ final class FakeProcessInspector: ProcessInspector {
     }
 }
 
+final class FakeProcessTable: ProcessTable {
+    private struct Record {
+        var parent: Int32
+        var entry: ProcessEntry
+        var arguments: [String]?
+        var directory: String?
+    }
+
+    private var records: [Int32: Record] = [:]
+    private(set) var argumentReads: [Int32] = []
+
+    func addProcess(
+        pid: Int32,
+        parent: Int32,
+        startedAt: Date,
+        arguments: [String]?,
+        processGroupID: Int32? = nil,
+        isSessionLeader: Bool = false,
+        terminalForegroundGroupID: Int32? = nil,
+        directory: String? = nil
+    ) {
+        let entry = ProcessEntry(
+            identity: ProcessIdentity(pid: pid, startedAt: startedAt),
+            processGroupID: processGroupID ?? pid,
+            isSessionLeader: isSessionLeader,
+            terminalForegroundGroupID: terminalForegroundGroupID
+        )
+        records[pid] = Record(parent: parent, entry: entry, arguments: arguments, directory: directory)
+    }
+
+    func removeProcess(pid: Int32) {
+        records[pid] = nil
+    }
+
+    func setForegroundGroup(_ groupID: Int32, ofShell pid: Int32) {
+        records[pid]?.entry.terminalForegroundGroupID = groupID
+    }
+
+    func childPIDs(of pid: Int32) -> [Int32] {
+        records.filter { $0.value.parent == pid }.map(\.key).sorted()
+    }
+
+    func entry(pid: Int32) -> ProcessEntry? {
+        records[pid]?.entry
+    }
+
+    func arguments(pid: Int32) -> [String]? {
+        argumentReads.append(pid)
+        return records[pid]?.arguments
+    }
+
+    func currentDirectory(pid: Int32) -> String? {
+        records[pid]?.directory
+    }
+}
+
 final class RecordingNotificationPoster: NotificationPosting {
     private(set) var posted: [TurnNotification] = []
 
