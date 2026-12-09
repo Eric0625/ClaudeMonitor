@@ -256,8 +256,6 @@ private struct BackgroundSectionView: View {
 private struct BackgroundSessionRowContent: View {
     let row: BackgroundSessionRow
     let now: Date
-    @State private var lineWidth: CGFloat = 0
-    private static let originShare: CGFloat = 0.45
 
     var body: some View {
         let first = row.commands[0]
@@ -271,8 +269,6 @@ private struct BackgroundSessionRowContent: View {
                     let origin = sideChatOrigin(row.sideChat, folderName: row.folderName)
                     if !origin.isEmpty {
                         Text(origin)
-                            .truncationMode(.tail)
-                            .frame(maxWidth: lineWidth > 0 ? lineWidth * Self.originShare : .infinity, alignment: .leading)
                         Text("·")
                     }
                     Text(first.text)
@@ -286,8 +282,6 @@ private struct BackgroundSessionRowContent: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { lineWidth = $0 }
             }
             Spacer(minLength: 8)
             Text(TimeText.duration(now.timeIntervalSince(first.startedAt)))
