@@ -239,7 +239,7 @@ These scenarios become tests before the production code changes. Scenarios 1 to 
 8. Given a Terminal tab shell with no foreground job, or a shell that is not a child of the Claude app, when the monitor refreshes, then Background has no row for it.
 9. Given a Terminal row, when you click Stop, then an alert asks for confirmation. When you click "Cancel", no signal is sent.
 10. Given you confirm Stop and the same process group with the same leader is still in the foreground, then the app sends `SIGINT` to that process group one time.
-11. Given you confirm Stop and the foreground process group or its leader changed, then the app sends no signal.
+11. Given you confirm Stop and the foreground process group, its leader, or its command text changed, then the app sends no signal and plays the alert sound.
 12. Given a command that ignores `SIGINT`, when the next refresh runs, then its Terminal row stays.
 13. Given a side chat in Running or in Recently finished, when the monitor refreshes, then its row has the side chat data with the parent title. Rows of main sessions have no side chat data.
 14. Given a session whose turn ended unread and that has a background shell, when the monitor refreshes, then its session row is unread.

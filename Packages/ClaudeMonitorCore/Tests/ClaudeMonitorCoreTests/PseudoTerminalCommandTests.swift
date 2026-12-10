@@ -27,15 +27,20 @@ struct PseudoTerminalCommandTests {
     }
 
     @Test func interruptSkipsSubshellJobWhoseCommandChanged() throws {
-        let script = try startShell("set -m; (/bin/sleep 1; /bin/sleep 30; true); true")
+        let script = try startShell("set -m; (/bin/sleep 600; /bin/sleep 30; true); true")
         defer { ProcessTree.end(script) }
         let shell = try #require(waitForShell(of: script))
         let scanner = BackgroundCommandScanner(processTable: table)
         var confirmed: TerminalCommand?
         try #require(waitUntil {
             confirmed = terminalCommand(ofShell: shell, scanner: scanner)
-            return confirmed?.text == "sleep 1"
+            return confirmed?.text == "sleep 600"
         })
+        let firstGroup = try #require(confirmed?.group.processGroupID)
+        let sleep600 = try #require(table.childPIDs(of: firstGroup).first {
+            table.arguments(pid: $0) == ["/bin/sleep", "600"]
+        })
+        kill(sleep600, SIGTERM)
         var current: TerminalCommand?
         try #require(waitUntil {
             current = terminalCommand(ofShell: shell, scanner: scanner)
