@@ -8,8 +8,8 @@ enum CommandText {
     private static let shellNames: Set<String> = ["zsh", "bash", "sh"]
     private static let snapshotMarker = "/shell-snapshots/snapshot-"
     private static let evalMarker = "eval '"
-    private static let wordSeparators: Set<Character> = [" ", "\t", "\n"]
-    private static let doubleQuoteEscapes: Set<Character> = ["\"", "\\", "$", "`"]
+    private static let wordSeparators: Set<Unicode.Scalar> = [" ", "\t", "\n"]
+    private static let doubleQuoteEscapes: Set<Unicode.Scalar> = ["\"", "\\", "$", "`"]
 
     /// The command of a Claude Code shell. `nil` when the arguments are not a Claude Code shell.
     static func claudeShellCommand(arguments: [String]) -> String? {
@@ -21,7 +21,7 @@ enum CommandText {
         else { return nil }
 
         let script = arguments[2]
-        guard let command = shellWord(at: script[script.index(before: evalRange.upperBound)...]) else {
+        guard let command = shellWord(at: script[script.index(before: evalRange.upperBound)...].unicodeScalars) else {
             return backgroundFallback
         }
         let line = oneLine(command)
@@ -40,41 +40,41 @@ enum CommandText {
     }
 
     /// The value of the POSIX shell word at the start of `text`, up to the first unquoted space, tab, or line break. `nil` when a quote is not closed.
-    private static func shellWord(at text: Substring) -> String? {
-        var word = ""
+    private static func shellWord(at text: Substring.UnicodeScalarView) -> String? {
+        var word = String.UnicodeScalarView()
         var rest = text
-        while let character = rest.popFirst() {
-            if wordSeparators.contains(character) { break }
-            switch character {
+        while let scalar = rest.popFirst() {
+            if wordSeparators.contains(scalar) { break }
+            switch scalar {
             case "'":
                 guard let close = rest.firstIndex(of: "'") else { return nil }
-                word += rest[..<close]
+                word.append(contentsOf: rest[..<close])
                 rest = rest[rest.index(after: close)...]
             case "\"":
                 guard let quoted = doubleQuotedText(&rest) else { return nil }
-                word += quoted
+                word.append(contentsOf: quoted)
             case "\\":
-                word.append(rest.popFirst() ?? character)
+                word.append(rest.popFirst() ?? scalar)
             default:
-                word.append(character)
+                word.append(scalar)
             }
         }
-        return word
+        return String(word)
     }
 
     /// Reads a double-quoted part from `rest` up to its closing quote and returns its text. `nil` when the quote is not closed.
-    private static func doubleQuotedText(_ rest: inout Substring) -> String? {
-        var text = ""
-        while let character = rest.popFirst() {
-            switch character {
+    private static func doubleQuotedText(_ rest: inout Substring.UnicodeScalarView) -> String.UnicodeScalarView? {
+        var text = String.UnicodeScalarView()
+        while let scalar = rest.popFirst() {
+            switch scalar {
             case "\"":
                 return text
             case "\\":
                 guard let escaped = rest.popFirst() else { return nil }
-                if !doubleQuoteEscapes.contains(escaped) { text.append(character) }
+                if !doubleQuoteEscapes.contains(escaped) { text.append(scalar) }
                 text.append(escaped)
             default:
-                text.append(character)
+                text.append(scalar)
             }
         }
         return nil

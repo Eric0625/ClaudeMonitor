@@ -34,6 +34,11 @@ struct CommandTextTests {
         #expect(text(of: "echo 'a'", quoteEscape: #"'\''"#) == "echo 'a'")
     }
 
+    @Test func keepsQuoteBeforeCombiningMark() {
+        let script = "source /Users/me/.claude/shell-snapshots/snapshot-zsh-1.sh 2>/dev/null || true && eval 'echo '\"'\"'\u{301}x'\"'\"'' < /dev/null"
+        #expect(CommandText.claudeShellCommand(arguments: ["/bin/zsh", "-c", script]) == "echo '\u{301}x'")
+    }
+
     @Test func keepsDoubleQuotes() {
         #expect(text(of: #"echo "a b""#) == #"echo "a b""#)
     }
