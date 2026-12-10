@@ -207,18 +207,19 @@ This style applies to rows in Running, Background, and Recently finished.
    - Message: Stop "`<command>`"?
    - Informative text: Claude Monitor sends Ctrl+C to this command in a Terminal tab of the Claude app, in the folder `<folder>`. The command can lose work that it did not save.
    - Buttons: "Stop" with a destructive style, and "Cancel". "Cancel" is the default button. Esc also cancels.
-3. On "Cancel", the app does nothing.
-4. On "Stop", the app reads the terminal again. It sends `SIGINT` to the foreground process group only if these are all true:
+3. When the alert closes, the app gives the focus back to the app that was in front before the alert.
+4. On "Cancel", the app does nothing else.
+5. On "Stop", the app reads the terminal again. It sends `SIGINT` to the foreground process group only if these are all true:
    - The foreground process group of the terminal has the same ID.
    - The leader of the group has the same PID and the same start time.
    - The command text of the group is the same as the text in the alert.
-5. If one of these is false, the app sends no signal, writes a log entry, and plays the alert sound. The row changes at the next refresh.
-6. If `killpg` fails, the app writes a log entry and plays the alert sound.
-7. The app then resumes hover.
+6. If one of these is false, the app sends no signal, writes a log entry, and plays the alert sound. The row changes at the next refresh.
+7. If `killpg` fails, the app writes a log entry and plays the alert sound.
+8. The app then resumes hover.
 
 `SIGINT` to the foreground process group is what the terminal driver does when you press Ctrl+C. If the command ignores it, the row stays. You can use Stop again.
 
-The identity check in step 4 is Core logic with unit tests. The alert and the signal call are in the app target.
+The identity check in step 5 is Core logic with unit tests. The alert and the signal call are in the app target.
 
 ### README and changelog
 
