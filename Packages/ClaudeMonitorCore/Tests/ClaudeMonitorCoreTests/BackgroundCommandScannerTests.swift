@@ -276,6 +276,42 @@ private enum GroupChange: CaseIterable {
         #expect(signals.isEmpty)
     }
 
+    @Test func interruptSkipsNewLeaderWithSamePIDAndArguments() throws {
+        let table = makeTable()
+        addTerminal(table)
+        let command = try firstCommand(table)
+        table.removeProcess(pid: 40)
+        table.addProcess(
+            pid: 40, parent: 3, startedAt: at(90), arguments: ["/opt/homebrew/bin/npm", "run", "start"],
+            processGroupID: 40
+        )
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
+    }
+
+    @Test func interruptSkipsLeaderWithSameArgumentsInAnotherProcessGroup() throws {
+        let table = makeTable()
+        addTerminal(table)
+        let command = try firstCommand(table)
+        table.removeProcess(pid: 40)
+        table.addProcess(
+            pid: 40, parent: 3, startedAt: at(30), arguments: ["/opt/homebrew/bin/npm", "run", "start"],
+            processGroupID: 99
+        )
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
+    }
+
     @Test(arguments: [Int32(0), 1])
     func interruptSkipsSystemProcessGroup(_ groupID: Int32) {
         let table = makeTable()
