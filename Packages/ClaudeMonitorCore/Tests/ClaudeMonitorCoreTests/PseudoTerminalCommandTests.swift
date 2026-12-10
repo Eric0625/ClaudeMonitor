@@ -9,7 +9,7 @@ struct PseudoTerminalCommandTests {
 
     @Test func interruptStopsForegroundCommandOfRealShell() throws {
         let script = try startShell("set -m; /bin/sleep 30; /bin/sleep 31")
-        defer { end(script) }
+        defer { ProcessTree.end(script) }
         let shell = try #require(waitForShell(of: script))
         try #require(waitUntil { foregroundArguments(of: shell) == ["/bin/sleep", "30"] })
 
@@ -28,7 +28,7 @@ struct PseudoTerminalCommandTests {
 
     @Test func interruptSkipsSubshellJobWhoseCommandChanged() throws {
         let script = try startShell("set -m; (/bin/sleep 1; /bin/sleep 30; true); true")
-        defer { end(script) }
+        defer { ProcessTree.end(script) }
         let shell = try #require(waitForShell(of: script))
         let scanner = BackgroundCommandScanner(processTable: table)
         var confirmed: TerminalCommand?
@@ -66,7 +66,7 @@ struct PseudoTerminalCommandTests {
 
     @Test func subshellJobShowsCommandOfItsChild() throws {
         let script = try startShell("set -m; (/bin/sleep 20; true); true")
-        defer { end(script) }
+        defer { ProcessTree.end(script) }
         let shell = try #require(waitForShell(of: script))
         try #require(waitUntil {
             guard let group = table.entry(pid: shell)?.terminalForegroundGroupID else { return false }
@@ -118,24 +118,5 @@ struct PseudoTerminalCommandTests {
             Thread.sleep(forTimeInterval: 0.02)
         }
         return condition()
-    }
-
-    /// Kills the process and all its descendants. Stops each parent first so that no child PID is reused before its kill.
-    private func end(_ process: Process) {
-        if process.isRunning {
-            let pid = process.processIdentifier
-            kill(pid, SIGSTOP)
-            killDescendants(of: pid)
-            kill(pid, SIGKILL)
-        }
-        process.waitUntilExit()
-    }
-
-    private func killDescendants(of pid: Int32) {
-        for child in table.childPIDs(of: pid) {
-            kill(child, SIGSTOP)
-            killDescendants(of: child)
-            kill(child, SIGKILL)
-        }
     }
 }

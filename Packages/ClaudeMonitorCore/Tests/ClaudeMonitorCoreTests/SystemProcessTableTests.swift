@@ -12,7 +12,7 @@ struct SystemProcessTableTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let sleep = try spawn("/bin/sleep", ["30"], folder: folder)
-        defer { stop(sleep) }
+        defer { ProcessTree.end(sleep) }
         let child = sleep.processIdentifier
 
         #expect(table.childPIDs(of: getpid()).contains(child))
@@ -26,7 +26,7 @@ struct SystemProcessTableTests {
 
     @Test func processOnPseudoTerminalIsSessionLeaderInForeground() throws {
         let script = try spawn("/usr/bin/script", ["-q", "/dev/null", "/bin/sleep", "30"], folder: nil)
-        defer { stop(script) }
+        defer { ProcessTree.end(script) }
 
         let sleep = try #require(waitForChild(of: script.processIdentifier))
         let entry = try #require(table.entry(pid: sleep))
@@ -81,12 +81,6 @@ struct SystemProcessTableTests {
         guard let resolved = realpath(url.path, nil) else { return nil }
         defer { free(resolved) }
         return String(cString: resolved)
-    }
-
-    private func stop(_ process: Process) {
-        for child in table.childPIDs(of: process.processIdentifier) { kill(child, SIGKILL) }
-        process.terminate()
-        process.waitUntilExit()
     }
 
     private func isReadySleep(_ pid: Int32) -> Bool {
