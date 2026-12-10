@@ -125,7 +125,7 @@ final class BackgroundCommandScanner {
         )
     }
 
-    /// The text of the group leader. A leader with the arguments of the shell is a subshell, for example for `(cd app && npm start)`. It gets the text of its oldest direct child in the group.
+    /// The text of the group leader. A leader with the arguments of the shell is a subshell, for example for `(cd app && npm start; echo done)`. It gets the text of its oldest direct child in the group.
     private func terminalText(ofGroup groupID: Int32, shell shellPID: Int32) -> String {
         let arguments = processTable.arguments(pid: groupID)
         guard let arguments, arguments == processTable.arguments(pid: shellPID) else {

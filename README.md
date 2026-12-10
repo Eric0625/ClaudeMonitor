@@ -140,7 +140,7 @@ In Xcode, select **Product > Test** (the `ClaudeMonitor` scheme includes the pac
 xcodebuild -project ClaudeMonitor.xcodeproj -scheme ClaudeMonitor -derivedDataPath build/DerivedData test
 ```
 
-The tests read fixture folders, not your real `~/.claude`. They replace the process table, the clock, and the notification center with fakes. The behavior scenarios have one test each:
+The tests read fixture folders, not your real `~/.claude`. Most tests replace the process table, the clock, and the notification center with fakes. The tests in `SystemProcessTableTests.swift` and `PseudoTerminalCommandTests.swift` start real child processes. `PseudoTerminalCommandTests.swift` sends Ctrl+C (`SIGINT`) to a process group that it starts, and stops all its processes at the end. It sends no signal to other processes. The behavior scenarios have one test each:
 
 - `BehaviorScenarioTests.swift`: turns, waits, process liveness, partial files, and titles.
 - `UnreadTurnTests.swift`: unread rows and the unread count on the icon.
@@ -454,6 +454,7 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
   - When Claude is the frontmost app but shows a different screen, for example its settings, or shows no window, for example after you closed or minimized it, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
   - When you open a side chat as a normal session in the main pane of the Claude app, the app counts it as its parent session. Thus the app thinks that Claude still shows the session that you opened before the side chat. A turn that ends in that session is read with no notification, and an unread turn of that session becomes read after 7 seconds. A turn that ends in the side chat is read only when you opened its parent just before the side chat.
 - A Terminal command shows no row when the first process of its foreground pipeline has ended, for example `cat x | server` after `cat` ends.
+- When a Terminal command is a subshell in a subshell, for example `((npm start; echo a); echo b)`, its row shows the command line of the shell.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.
 - When the first read of a turn shows `waiting`, the app uses the start of the wait as the turn start. The time since the turn started and the duration are then too short.
 - A change from an unknown status to `idle` is not a completed turn, unless the app saw `busy` or `waiting` before it. This prevents false notifications for states that are not turns.

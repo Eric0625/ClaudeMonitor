@@ -115,7 +115,7 @@ Measured on 2026-12-10 with Claude Code 2.1.337:
 3. Keep a process only if it has a controlling terminal and is the leader of its process session. This is the shell of a Terminal tab.
 4. Read the foreground process group of the terminal. If it is the process group of the shell, the tab is idle. Ignore it.
 5. Otherwise, a command runs. Use the leader of the foreground process group for the command text (its arguments), its folder (its current folder), and its start time. If the folder cannot be read, use the folder of the shell.
-6. If the arguments of the leader are the same as the arguments of the shell, the leader is a subshell of the shell. This occurs for a compound job, for example `(cd app && npm start)`. Then use the arguments of the oldest direct child of the leader in the same process group for the command text (start time, then PID). If the leader has no such child, use the text "Terminal command". The identity of the group, the folder, and the start time still come from the leader.
+6. If the arguments of the leader are the same as the arguments of the shell, the leader is a subshell of the shell. This occurs for a compound job, for example `(cd app && npm start; echo done)`. Then use the arguments of the oldest direct child of the leader in the same process group for the command text (start time, then PID). If the leader has no such child, use the text "Terminal command". The identity of the group, the folder, and the start time still come from the leader.
 
 Verified shape: the shell is `/bin/zsh -l` on a `ttys` device. Its parent is `Claude Helper` (utility type `NodeService`). The parent of that helper is the main Claude app process. A session process has the parent `Claude.app/Contents/Helpers/disclaimer` and no controlling terminal. Thus session shells are never Terminal commands.
 
@@ -123,7 +123,7 @@ Verified shape: the shell is `/bin/zsh -l` on a `ttys` device. Its parent is `Cl
 
 The app identifies each process by its PID and its start time, as `ProcessInspector` does now. A PID with a different start time is a different process.
 
-Cache the command text of each child of a session process by PID and start time. Thus the app reads the arguments of such a child only one time. If the read fails, the app reads them again at the next refresh.
+Cache the command text of each child of a session process by PID and start time. Thus the app does not read the arguments of such a child again while its session stays idle. If the read fails, the app reads them again at the next refresh.
 
 Do not cache Terminal commands. A process keeps its PID and its start time after `exec`. Thus the leader of a foreground process group can change its command with no change of its identity. The app reads the arguments and the folder of a Terminal command at each refresh. To find a subshell leader (step 6 of "Find Terminal commands"), it also reads the arguments of the shell. For a subshell leader, it also reads the arguments of the oldest child in the group.
 
@@ -221,7 +221,7 @@ The identity check in step 4 is Core logic with unit tests. The alert and the si
 
 ### README and changelog
 
-- README: describe the Background section, the two row types, the side chat style, and Stop. Tell that a session with background commands moves from Recently finished to Background. Thus "each session shows only one time" stays true. Change the description of the unread badge to count the unread rows in Background too. Change "The app only reads local files" to say that the app also reads the command lines and folders of background commands and Terminal commands, and sends Ctrl+C to a Terminal command after you confirm.
+- README: describe the Background section, the two row types, the side chat style, and Stop. Tell that a session with background commands moves from Recently finished to Background. Thus "each session shows only one time" stays true. Change the description of the unread badge to count the unread rows in Background too. Change "The app only reads local files" to say that the app also reads the command lines of the processes that Claude Code sessions start, and the command lines and folders of Terminal commands, and sends Ctrl+C to a Terminal command after you confirm.
 - CHANGELOG: add entries under "Unreleased" in the sections "Added" and "Changed".
 
 ## Behavior scenarios
