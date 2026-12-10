@@ -34,6 +34,19 @@ struct SystemProcessTableTests {
         #expect(entry.terminalForegroundGroupID == entry.processGroupID)
     }
 
+    @Test func emptyFirstArgumentIsKept() throws {
+        let pid = try spawnWithArgumentVector(
+            "/bin/sleep", ["", "30"], environment: ["CLAUDE_MONITOR_TEST=environment"]
+        )
+        // The PID stays reserved for this child until waitpid reaps it.
+        defer {
+            kill(pid, SIGKILL)
+            waitpid(pid, nil, 0)
+        }
+
+        #expect(table.arguments(pid: pid) == ["", "30"])
+    }
+
     @Test func missingProcessHasNoData() {
         #expect(table.entry(pid: Int32.max) == nil)
         #expect(table.arguments(pid: Int32.max) == nil)
@@ -51,6 +64,17 @@ struct SystemProcessTableTests {
         process.standardError = FileHandle.nullDevice
         try process.run()
         return process
+    }
+
+    /// Starts `path` with `arguments` as its full argument vector, including the first argument.
+    private func spawnWithArgumentVector(_ path: String, _ arguments: [String], environment: [String]) throws -> pid_t {
+        let argv = arguments.map { strdup($0) } + [nil]
+        let envp = environment.map { strdup($0) } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        var pid: pid_t = 0
+        let result = posix_spawn(&pid, path, nil, nil, argv, envp)
+        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EINVAL) }
+        return pid
     }
 
     private func realPath(_ url: URL) -> String? {

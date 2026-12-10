@@ -85,9 +85,11 @@ public struct SystemProcessTable: ProcessTable {
         buffer = Array(buffer.prefix(length))
 
         let argc = buffer.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
-        var index = MemoryLayout<Int32>.size
-        while index < buffer.count, buffer[index] != 0 { index += 1 }
-        while index < buffer.count, buffer[index] == 0 { index += 1 }
+        let pathStart = MemoryLayout<Int32>.size
+        guard let pathEnd = buffer[pathStart...].firstIndex(of: 0) else { return nil }
+        // The kernel pads the executable path and its NUL byte with NUL bytes to a multiple of the pointer size.
+        let pointerSize = MemoryLayout<UnsafeRawPointer>.size
+        var index = pathStart + (pathEnd - pathStart + 1 + pointerSize - 1) / pointerSize * pointerSize
 
         var result: [String] = []
         while result.count < argc, index < buffer.count {
