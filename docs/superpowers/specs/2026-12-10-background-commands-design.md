@@ -123,7 +123,9 @@ Verified shape: the shell is `/bin/zsh -l` on a `ttys` device. Its parent is `Cl
 
 The app identifies each process by its PID and its start time, as `ProcessInspector` does now. A PID with a different start time is a different process.
 
-Cache the command text by PID and start time. Thus the app reads process arguments only for new processes.
+Cache the command text of each child of a session process by PID and start time. Thus the app reads the arguments of such a child only one time. If the read fails, the app reads them again at the next refresh.
+
+Do not cache Terminal commands. A process keeps its PID and its start time after `exec`. Thus the leader of a foreground process group can change its command with no change of its identity. The app reads the arguments and the folder of a Terminal command at each refresh. To find a subshell leader (step 6 of "Find Terminal commands"), it also reads the arguments of the shell. For a subshell leader, it also reads the arguments of the oldest child in the group.
 
 ### Panel state
 
@@ -219,7 +221,7 @@ The identity check in step 4 is Core logic with unit tests. The alert and the si
 
 ### README and changelog
 
-- README: describe the Background section, the two row types, the side chat style, and Stop. Tell that a session with background commands moves from Recently finished to Background. Thus "each session shows only one time" stays true. Change the description of the unread badge to count the unread rows in Background too. Change "The app only reads local files" to say that the app also sends Ctrl+C to a Terminal command after you confirm.
+- README: describe the Background section, the two row types, the side chat style, and Stop. Tell that a session with background commands moves from Recently finished to Background. Thus "each session shows only one time" stays true. Change the description of the unread badge to count the unread rows in Background too. Change "The app only reads local files" to say that the app also reads the command lines and folders of background commands and Terminal commands, and sends Ctrl+C to a Terminal command after you confirm.
 - CHANGELOG: add entries under "Unreleased" in the sections "Added" and "Changed".
 
 ## Behavior scenarios
