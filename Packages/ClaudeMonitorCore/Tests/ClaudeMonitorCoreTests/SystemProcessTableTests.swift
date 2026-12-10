@@ -21,6 +21,19 @@ struct SystemProcessTableTests {
         let entry = try #require(table.entry(pid: child))
         #expect(entry.identity.pid == child)
         #expect(entry.isSessionLeader == false)
+        let parent = try #require(table.entry(pid: getpid()))
+        #expect(entry.terminalForegroundGroupID == parent.terminalForegroundGroupID)
+    }
+
+    @Test func childInNewSessionIsSessionLeaderWithoutTerminal() throws {
+        let pid = try spawnInNewSession("/bin/sleep", ["/bin/sleep", "30"])
+        defer {
+            kill(pid, SIGKILL)
+            waitpid(pid, nil, 0)
+        }
+
+        let entry = try #require(table.entry(pid: pid))
+        #expect(entry.isSessionLeader)
         #expect(entry.terminalForegroundGroupID == nil)
     }
 
@@ -73,6 +86,26 @@ struct SystemProcessTableTests {
         defer { (argv + envp).forEach { free($0) } }
         var pid: pid_t = 0
         let result = posix_spawn(&pid, path, nil, nil, argv, envp)
+        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EINVAL) }
+        return pid
+    }
+
+    /// Starts `path` with `arguments` as its full argument vector in a new session with no controlling terminal.
+    private func spawnInNewSession(_ path: String, _ arguments: [String]) throws -> pid_t {
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        for descriptor: Int32 in 0...2 {
+            posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", O_RDWR, 0)
+        }
+        let argv = arguments.map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        var pid: pid_t = 0
+        let result = posix_spawn(&pid, path, &actions, &attributes, argv, environ)
         guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EINVAL) }
         return pid
     }
