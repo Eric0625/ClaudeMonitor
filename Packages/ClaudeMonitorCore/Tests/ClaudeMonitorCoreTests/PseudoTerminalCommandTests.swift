@@ -19,11 +19,49 @@ struct PseudoTerminalCommandTests {
         #expect(command.text == "sleep 30")
         try #require(table.childPIDs(of: shell).contains(command.group.processGroupID))
 
-        let result = scanner.interrupt(command.group) { group in
+        let result = scanner.interrupt(command) { group in
             killpg(group, SIGINT) == 0 ? 0 : errno
         }
         #expect(result == .sent)
         #expect(waitUntil { foregroundArguments(of: shell) == ["/bin/sleep", "31"] })
+    }
+
+    @Test func interruptSkipsSubshellJobWhoseCommandChanged() throws {
+        let script = try startShell("set -m; (/bin/sleep 1; /bin/sleep 30; true); true")
+        defer { end(script) }
+        let shell = try #require(waitForShell(of: script))
+        let scanner = BackgroundCommandScanner(processTable: table)
+        var confirmed: TerminalCommand?
+        try #require(waitUntil {
+            confirmed = terminalCommand(ofShell: shell, scanner: scanner)
+            return confirmed?.text == "sleep 1"
+        })
+        var current: TerminalCommand?
+        try #require(waitUntil {
+            current = terminalCommand(ofShell: shell, scanner: scanner)
+            return current?.text == "sleep 30"
+        })
+        let kept = try #require(confirmed)
+        let changed = try #require(current)
+        try #require(changed.group == kept.group)
+        let sleep30 = try #require(table.childPIDs(of: kept.group.processGroupID).first {
+            table.arguments(pid: $0) == ["/bin/sleep", "30"]
+        })
+
+        var signals: [Int32] = []
+        let keptResult = scanner.interrupt(kept) { group in
+            signals.append(group)
+            return killpg(group, SIGINT) == 0 ? 0 : errno
+        }
+        #expect(keptResult == .commandChanged)
+        #expect(signals.isEmpty)
+        Thread.sleep(forTimeInterval: 0.2)
+        #expect(table.arguments(pid: sleep30) == ["/bin/sleep", "30"])
+
+        let result = scanner.interrupt(changed) { group in
+            killpg(group, SIGINT) == 0 ? 0 : errno
+        }
+        #expect(result == .sent)
     }
 
     @Test func subshellJobShowsCommandOfItsChild() throws {
@@ -62,6 +100,10 @@ struct PseudoTerminalCommandTests {
             return shell != nil
         }
         return shell
+    }
+
+    private func terminalCommand(ofShell shell: Int32, scanner: BackgroundCommandScanner) -> TerminalCommand? {
+        scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [getpid()]).terminals.first { $0.group.shell.pid == shell }
     }
 
     /// The arguments of the leader of the foreground process group of the shell's terminal.

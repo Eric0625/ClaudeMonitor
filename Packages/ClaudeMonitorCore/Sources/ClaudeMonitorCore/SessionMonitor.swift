@@ -164,12 +164,12 @@ public final class SessionMonitor {
         publishPanelState()
     }
 
-    /// Calls `sendSignal` with the process group ID only when the same group with the same leader is still in the foreground of the Terminal tab. `sendSignal` returns 0 or an `errno` value.
+    /// Calls `sendSignal` with the process group ID only when the same group with the same leader is still in the foreground of the Terminal tab and runs the same command text. `sendSignal` returns 0 or an `errno` value.
     public func interruptTerminalCommand(
-        _ group: TerminalForegroundGroup,
+        _ command: TerminalCommand,
         sendSignal: (Int32) -> Int32
     ) -> TerminalInterruptResult {
-        scanner.interrupt(group, sendSignal: sendSignal)
+        scanner.interrupt(command, sendSignal: sendSignal)
     }
 
     /// A side chat opens its parent session, because Claude shows the side chat in the side pane of the parent.

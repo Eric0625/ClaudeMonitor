@@ -47,6 +47,11 @@ final class FakeProcessTable: ProcessTable {
         records[pid]?.entry.terminalForegroundGroupID = groupID
     }
 
+    /// Changes the arguments and keeps the identity, as `exec` does.
+    func setArguments(_ arguments: [String]?, ofProcess pid: Int32) {
+        records[pid]?.arguments = arguments
+    }
+
     func childPIDs(of pid: Int32) -> [Int32] {
         records.filter { $0.value.parent == pid }.map(\.key).sorted()
     }

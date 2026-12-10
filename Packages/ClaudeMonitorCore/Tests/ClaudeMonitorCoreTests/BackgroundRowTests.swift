@@ -136,9 +136,9 @@ struct BackgroundRowTests {
         harness.claudeAppPIDs = [1]
         addTerminal(harness)
         harness.refresh()
-        let group = try #require(harness.monitor.panelState.background.terminals.first?.group)
+        let command = try #require(harness.monitor.panelState.background.terminals.first)
 
-        let result = harness.monitor.interruptTerminalCommand(group, sendSignal: { _ in 0 })
+        let result = harness.monitor.interruptTerminalCommand(command, sendSignal: { _ in 0 })
         harness.refresh()
 
         #expect(result == .sent)

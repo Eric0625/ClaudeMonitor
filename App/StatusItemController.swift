@@ -174,13 +174,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         presenter?.suspend()
         defer { presenter?.resume() }
         guard TerminalStopAlert.confirm(command) else { return }
-        let result = monitor.interruptTerminalCommand(command.group) { killpg($0, SIGINT) == 0 ? 0 : errno }
+        let result = monitor.interruptTerminalCommand(command) { killpg($0, SIGINT) == 0 ? 0 : errno }
         let pgid = command.group.processGroupID
         switch result {
         case .sent:
             logger.info("Sent SIGINT to process group \(pgid)")
         case .commandChanged:
             logger.notice("Sent no signal to process group \(pgid) because the command changed")
+            NSSound.beep()
         case .failed(let code):
             logger.error("killpg of process group \(pgid) failed with errno \(code)")
             NSSound.beep()

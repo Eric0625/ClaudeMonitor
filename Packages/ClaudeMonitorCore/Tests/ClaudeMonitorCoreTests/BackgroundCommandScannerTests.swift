@@ -200,9 +200,9 @@ private enum GroupChange: CaseIterable {
         let table = makeTable()
         addTerminal(table, leaderArguments: ["-zsh"])
         table.addProcess(pid: 41, parent: 40, startedAt: at(31), arguments: ["npm", "start"], processGroupID: 40)
-        let group = try firstGroup(table)
+        let command = try firstCommand(table)
         var signals: [Int32] = []
-        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
             signals.append($0)
             return 0
         }
@@ -264,11 +264,11 @@ private enum GroupChange: CaseIterable {
     @Test func interruptSkipsLeaderOfAnotherProcessGroup() throws {
         let table = makeTable()
         addTerminal(table)
-        let group = try firstGroup(table)
+        let command = try firstCommand(table)
         table.removeProcess(pid: 40)
         table.addProcess(pid: 40, parent: 3, startedAt: at(30), arguments: ["vim"], processGroupID: 99)
         var signals: [Int32] = []
-        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
             signals.append($0)
             return 0
         }
@@ -284,13 +284,17 @@ private enum GroupChange: CaseIterable {
             processGroupID: 3, isSessionLeader: true, terminalForegroundGroupID: groupID
         )
         table.addProcess(pid: groupID, parent: 3, startedAt: at(30), arguments: ["x"], processGroupID: groupID)
-        let group = TerminalForegroundGroup(
-            shell: ProcessIdentity(pid: 3, startedAt: at(3)),
-            processGroupID: groupID,
-            leader: ProcessIdentity(pid: groupID, startedAt: at(30))
+        let command = TerminalCommand(
+            group: TerminalForegroundGroup(
+                shell: ProcessIdentity(pid: 3, startedAt: at(3)),
+                processGroupID: groupID,
+                leader: ProcessIdentity(pid: groupID, startedAt: at(30))
+            ),
+            text: "x",
+            folderName: ""
         )
         var signals: [Int32] = []
-        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
             signals.append($0)
             return 0
         }
@@ -298,16 +302,16 @@ private enum GroupChange: CaseIterable {
         #expect(signals.isEmpty)
     }
 
-    private func firstGroup(_ table: FakeProcessTable) throws -> TerminalForegroundGroup {
-        try #require(scan(table).terminals.first?.group)
+    private func firstCommand(_ table: FakeProcessTable) throws -> TerminalCommand {
+        try #require(scan(table).terminals.first)
     }
 
     @Test func interruptSignalsUnchangedGroupOnce() throws {
         let table = makeTable()
         addTerminal(table)
-        let group = try firstGroup(table)
+        let command = try firstCommand(table)
         var signals: [Int32] = []
-        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
             signals.append($0)
             return 0
         }
@@ -319,7 +323,7 @@ private enum GroupChange: CaseIterable {
     private func interruptSkipsChangedGroup(_ change: GroupChange) throws {
         let table = makeTable()
         addTerminal(table)
-        let group = try firstGroup(table)
+        let command = try firstCommand(table)
         switch change {
         case .foregroundGroup:
             table.setForegroundGroup(41, ofShell: 3)
@@ -336,7 +340,57 @@ private enum GroupChange: CaseIterable {
             )
         }
         var signals: [Int32] = []
-        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
+    }
+
+    @Test func interruptSkipsSubshellJobWhoseOldestChildChanged() throws {
+        let table = makeTable()
+        addTerminal(table, leaderArguments: ["-zsh"])
+        table.addProcess(
+            pid: 41, parent: 40, startedAt: at(31), arguments: ["npm", "run", "build"], processGroupID: 40
+        )
+        let command = try firstCommand(table)
+        try #require(command.text == "npm run build")
+        table.removeProcess(pid: 41)
+        table.addProcess(
+            pid: 42, parent: 40, startedAt: at(60), arguments: ["npm", "run", "deploy"], processGroupID: 40
+        )
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
+    }
+
+    @Test func interruptSkipsLeaderThatRanExec() throws {
+        let table = makeTable()
+        addTerminal(table)
+        let command = try firstCommand(table)
+        table.setArguments(["node", "server.js"], ofProcess: 40)
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .commandChanged)
+        #expect(signals.isEmpty)
+    }
+
+    @Test func interruptSkipsLeaderWithUnreadableArguments() throws {
+        let table = makeTable()
+        addTerminal(table)
+        let command = try firstCommand(table)
+        try #require(command.text == "npm run start")
+        table.setArguments(nil, ofProcess: 40)
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) {
             signals.append($0)
             return 0
         }
@@ -347,8 +401,8 @@ private enum GroupChange: CaseIterable {
     @Test func interruptReportsSignalFailure() throws {
         let table = makeTable()
         addTerminal(table)
-        let group = try firstGroup(table)
-        let result = BackgroundCommandScanner(processTable: table).interrupt(group) { _ in EPERM }
+        let command = try firstCommand(table)
+        let result = BackgroundCommandScanner(processTable: table).interrupt(command) { _ in EPERM }
         #expect(result == .failed(errno: EPERM))
     }
 }

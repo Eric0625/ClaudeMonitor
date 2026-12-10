@@ -73,15 +73,17 @@ final class BackgroundCommandScanner {
         return BackgroundScan(commandsBySessionPID: commandsBySessionPID, terminals: terminals)
     }
 
-    /// Calls `sendSignal` with the process group ID only when the same group with the same leader is still in the foreground. `sendSignal` returns 0 or an `errno` value.
-    func interrupt(_ group: TerminalForegroundGroup, sendSignal: (Int32) -> Int32) -> TerminalInterruptResult {
+    /// Calls `sendSignal` with the process group ID only when the same group with the same leader is still in the foreground and runs the same command text. `sendSignal` returns 0 or an `errno` value.
+    func interrupt(_ command: TerminalCommand, sendSignal: (Int32) -> Int32) -> TerminalInterruptResult {
+        let group = command.group
         guard let shell = processTable.entry(pid: group.shell.pid),
               shell.identity == group.shell,
               shell.terminalForegroundGroupID == group.processGroupID,
               let leader = processTable.entry(pid: group.processGroupID),
               leader.identity == group.leader,
               leader.processGroupID == group.processGroupID,
-              group.processGroupID > 1
+              group.processGroupID > 1,
+              terminalText(ofGroup: group.processGroupID, shell: group.shell.pid) == command.text
         else { return .commandChanged }
         let result = sendSignal(group.processGroupID)
         return result == 0 ? .sent : .failed(errno: result)
