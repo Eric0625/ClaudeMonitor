@@ -117,12 +117,25 @@ final class BackgroundCommandScanner {
               let leader = processTable.entry(pid: foregroundGroupID),
               leader.processGroupID == foregroundGroupID
         else { return nil }
-        let text = CommandText.terminalCommand(arguments: processTable.arguments(pid: foregroundGroupID))
         let folder = processTable.currentDirectory(pid: foregroundGroupID) ?? processTable.currentDirectory(pid: shellPID)
         return TerminalCommand(
             group: TerminalForegroundGroup(shell: shell.identity, processGroupID: foregroundGroupID, leader: leader.identity),
-            text: text,
+            text: terminalText(ofGroup: foregroundGroupID, shell: shellPID),
             folderName: folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
         )
+    }
+
+    /// The text of the group leader. A leader with the arguments of the shell is a subshell, for example for `(cd app && npm start)`. It gets the text of its oldest direct child in the group.
+    private func terminalText(ofGroup groupID: Int32, shell shellPID: Int32) -> String {
+        let arguments = processTable.arguments(pid: groupID)
+        guard let arguments, arguments == processTable.arguments(pid: shellPID) else {
+            return CommandText.terminalCommand(arguments: arguments)
+        }
+        let job = processTable.childPIDs(of: groupID)
+            .compactMap { processTable.entry(pid: $0) }
+            .filter { $0.processGroupID == groupID }
+            .min { ($0.identity.startedAt, $0.identity.pid) < ($1.identity.startedAt, $1.identity.pid) }
+        guard let job else { return CommandText.terminalFallback }
+        return CommandText.terminalCommand(arguments: processTable.arguments(pid: job.identity.pid))
     }
 }

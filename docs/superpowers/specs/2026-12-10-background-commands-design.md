@@ -115,6 +115,7 @@ Measured on 2026-12-10 with Claude Code 2.1.337:
 3. Keep a process only if it has a controlling terminal and is the leader of its process session. This is the shell of a Terminal tab.
 4. Read the foreground process group of the terminal. If it is the process group of the shell, the tab is idle. Ignore it.
 5. Otherwise, a command runs. Use the leader of the foreground process group for the command text (its arguments), its folder (its current folder), and its start time. If the folder cannot be read, use the folder of the shell.
+6. If the arguments of the leader are the same as the arguments of the shell, the leader is a subshell of the shell. This occurs for a compound job, for example `(cd app && npm start)`. Then use the arguments of the oldest direct child of the leader in the same process group for the command text (start time, then PID). If the leader has no such child, use the text "Terminal command". The identity of the group, the folder, and the start time still come from the leader.
 
 Verified shape: the shell is `/bin/zsh -l` on a `ttys` device. Its parent is `Claude Helper` (utility type `NodeService`). The parent of that helper is the main Claude app process. A session process has the parent `Claude.app/Contents/Helpers/disclaimer` and no controlling terminal. Thus session shells are never Terminal commands.
 

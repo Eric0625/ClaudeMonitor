@@ -35,6 +35,7 @@ private enum GroupChange: CaseIterable {
         parent: Int32 = 2,
         leader: Int32 = 40,
         leaderStartedAt: Date? = nil,
+        leaderArguments: [String] = ["/opt/homebrew/bin/npm", "run", "start"],
         leaderDirectory: String? = "/Users/me/code/action-cards-web-sdk",
         shellDirectory: String? = nil
     ) {
@@ -45,7 +46,7 @@ private enum GroupChange: CaseIterable {
         )
         table.addProcess(
             pid: leader, parent: shell, startedAt: leaderStartedAt ?? at(30),
-            arguments: ["/opt/homebrew/bin/npm", "run", "start"],
+            arguments: leaderArguments,
             processGroupID: leader, directory: leaderDirectory
         )
     }
@@ -150,6 +151,63 @@ private enum GroupChange: CaseIterable {
         addTerminal(table, shell: 3, leader: 40, leaderStartedAt: at(60))
         addTerminal(table, shell: 4, leader: 41, leaderStartedAt: at(20))
         #expect(scan(table).terminals.map(\.group.leader.pid) == [41, 40])
+    }
+
+    @Test func subshellJobShowsCommandOfOldestChildInGroup() {
+        let table = makeTable()
+        addTerminal(table, leaderArguments: ["-zsh"])
+        table.addProcess(pid: 41, parent: 40, startedAt: at(30), arguments: ["vim"], processGroupID: 99)
+        table.addProcess(pid: 42, parent: 40, startedAt: at(32), arguments: ["tee", "log"], processGroupID: 40)
+        table.addProcess(
+            pid: 43, parent: 40, startedAt: at(31), arguments: ["/opt/homebrew/bin/npm", "start"],
+            processGroupID: 40, directory: "/Users/me/code/app"
+        )
+        let shell3 = ProcessIdentity(pid: 3, startedAt: at(3))
+        let leader40 = ProcessIdentity(pid: 40, startedAt: at(30))
+        #expect(scan(table).terminals == [
+            TerminalCommand(
+                group: TerminalForegroundGroup(shell: shell3, processGroupID: 40, leader: leader40),
+                text: "npm start",
+                folderName: "action-cards-web-sdk"
+            )
+        ])
+    }
+
+    @Test func subshellChildrenWithSameStartUseLowerPID() {
+        let table = makeTable()
+        addTerminal(table, leaderArguments: ["-zsh"])
+        table.addProcess(pid: 42, parent: 40, startedAt: at(31), arguments: ["tee", "log"], processGroupID: 40)
+        table.addProcess(pid: 41, parent: 40, startedAt: at(31), arguments: ["npm", "start"], processGroupID: 40)
+        #expect(scan(table).terminals.map(\.text) == ["npm start"])
+    }
+
+    @Test func subshellJobWithoutChildInGroupShowsFallback() {
+        let table = makeTable()
+        addTerminal(table, leaderArguments: ["-zsh"])
+        table.addProcess(pid: 41, parent: 40, startedAt: at(31), arguments: ["vim"], processGroupID: 99)
+        #expect(scan(table).terminals.map(\.text) == ["Terminal command"])
+        #expect(scan(table).terminals.map(\.group.leader.pid) == [40])
+    }
+
+    @Test func leaderWithOwnArgumentsKeepsItsTextWhenItHasChildren() {
+        let table = makeTable()
+        addTerminal(table)
+        table.addProcess(pid: 41, parent: 40, startedAt: at(31), arguments: ["node", "server.js"], processGroupID: 40)
+        #expect(scan(table).terminals.map(\.text) == ["npm run start"])
+    }
+
+    @Test func interruptSignalsGroupOfSubshellJob() throws {
+        let table = makeTable()
+        addTerminal(table, leaderArguments: ["-zsh"])
+        table.addProcess(pid: 41, parent: 40, startedAt: at(31), arguments: ["npm", "start"], processGroupID: 40)
+        let group = try firstGroup(table)
+        var signals: [Int32] = []
+        let result = BackgroundCommandScanner(processTable: table).interrupt(group) {
+            signals.append($0)
+            return 0
+        }
+        #expect(result == .sent)
+        #expect(signals == [40])
     }
 
     @Test func readsTerminalTextOnEachScan() {
