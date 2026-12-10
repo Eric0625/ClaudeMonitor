@@ -18,7 +18,7 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
 - "Background" shows two kinds of rows:
   - A session row. It shows a session whose turn ended while a background command still runs. The row shows the session title, the oldest command, and its run time. When the session has more commands, the row shows "+" and the number of the other commands. A session with background commands moves from "Recently finished" to "Background". It goes back to "Recently finished" when its last background command stops. A click on the row opens the session.
   - A Terminal row. It shows a command that runs in the foreground of a Terminal tab of the Claude app, with its folder and run time. A click on the row brings the Claude app to the front.
-- A Terminal row has a **Stop…** button. The button opens an alert. When you select **Stop** in the alert, the app sends Ctrl+C (`SIGINT`) to the command. When you select **Cancel**, the app does nothing. A command can ignore Ctrl+C. Then its row stays, and you can use **Stop…** again.
+- A Terminal row has a **Stop…** button. The button opens an alert. When you select **Stop** in the alert, the app sends Ctrl+C (`SIGINT`) to the command. If the command ended or changed before you selected **Stop**, for example when the next command of the same job started, the app sends no signal and plays the alert sound. When you select **Cancel**, the app does nothing. A command can ignore Ctrl+C. Then its row stays, and you can use **Stop…** again.
 - A side chat shows the tag "Side chat" in its row. Its second line shows "in" and the title of its parent session. When the parent session is unknown or archived, or its title is empty, the second line shows the folder name.
 - A session row in "Background" shows an accent color symbol and a bold title until you open the session after its turn ended.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
@@ -144,6 +144,12 @@ The tests read fixture folders, not your real `~/.claude`. Most tests replace th
 
 - `BehaviorScenarioTests.swift`: turns, waits, process liveness, partial files, and titles.
 - `UnreadTurnTests.swift`: unread rows and the unread count on the icon.
+- `BackgroundRowTests.swift`: session rows and Terminal rows in "Background", and the moves between "Background" and the other sections.
+- `SideChatRowTests.swift`: the side chat data of the rows in all sections.
+- `BackgroundCommandScannerTests.swift`: the scan for background commands and Terminal commands, and the checks before Stop sends a signal, with a fake process table.
+- `CommandTextTests.swift`: the command text of a Claude Code shell and of a Terminal command.
+- `SystemProcessTableTests.swift`: the child processes, arguments, folders, and terminals that the kernel gives for real processes.
+- `PseudoTerminalCommandTests.swift`: Terminal commands of real shells on pseudo terminals, and Stop on a real process group.
 
 ## Notifications
 
@@ -204,6 +210,29 @@ These files can be large. The app finds a file by name and caches its path. It r
 
 When the app starts, it reads the files that changed last to find the session that Claude shows. It reads 50 files at most.
 
+### Processes
+
+The "Background" section reads the process table. Anthropic does not document these process shapes. They were verified on 2026-12-10 with Claude Code 2.1.335 and 2.1.337 and the Claude desktop app of that date. A change in a later version can hide rows. Before Stop sends a signal, the app checks the shell, the process group, its leader, and the command text again.
+
+A background command of a session has this shape:
+
+- The session has the status `idle`. During a turn, a foreground command and a background command have the same shape. Thus the app ignores sessions with a running turn.
+- The command runs in a shell that is a direct child of the session process. The shell has a `-c` script that sources a file in `~/.claude/shell-snapshots/` and contains `eval '`:
+
+  ```
+  /bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-<id>.sh 2>/dev/null || true && ... && eval '<command>' < /dev/null && pwd -P >| /tmp/claude-<id>-cwd
+  ```
+
+- The row shows the argument of `eval` on one line. Claude Code 2.1.337 writes each `'` in the command as `'"'"'`. The app also reads the older form `'\''`.
+- The run time starts when the shell starts.
+
+A Terminal command has this shape:
+
+- The shell of a Terminal tab is `/bin/zsh -l` on a `ttys` device, and it leads its own process session. Its parent is a `Claude Helper` process (utility type `NodeService`). The parent of that helper is the main process of the Claude app (`com.anthropic.claudefordesktop`). Thus the app looks at the child processes of the Claude app and at their child processes.
+- The foreground process group of the terminal is the command. When it is the process group of the shell, the tab is idle.
+- The leader of the foreground process group gives the text, the folder, and the start time. When the leader has the same arguments as the shell, it is a subshell, for example for `(cd app && npm start; echo done)`. Then the text comes from the oldest direct child of the leader in the same process group.
+- A session process has the parent `Claude.app/Contents/Helpers/disclaimer` and no controlling terminal. Thus the shells of sessions never show as Terminal commands.
+
 ### Unread turns
 
 A finished turn is unread when it ended after both of these times:
@@ -248,7 +277,7 @@ The app must read two folders that belong to other apps:
 - `~/.claude/sessions`, which Claude Code writes.
 - `~/Library/Application Support/Claude/claude-code-sessions`, which the Claude app writes.
 
-A sandboxed app cannot read these folders without a file dialog each time. Thus the app has no sandbox, and it cannot go to the Mac App Store. Distribute it with Developer ID and notarization. The app uses the hardened runtime. It only reads files. It does not write to these folders.
+A sandboxed app cannot read these folders without a file dialog each time. The app also reads the arguments and the folders of other processes with `sysctl` and `libproc`. After you confirm **Stop**, it sends `SIGINT` to a Terminal command with `killpg`. A sandboxed app cannot do these things. Thus the app has no sandbox, and it cannot go to the Mac App Store. Distribute it with Developer ID and notarization. The app uses the hardened runtime. It does not write to these folders.
 
 ## Publish a release
 
