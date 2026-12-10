@@ -10,7 +10,7 @@ public enum RunningActivity: Equatable, Sendable {
 
 /// Marks a row of a side chat.
 public struct SideChatInfo: Equatable, Sendable {
-    /// The title of the parent session. `nil` when the parent is not known or is archived.
+    /// The title of the parent session. `nil` when the parent is not known or is archived, or its title is empty.
     public var parentTitle: String?
 }
 

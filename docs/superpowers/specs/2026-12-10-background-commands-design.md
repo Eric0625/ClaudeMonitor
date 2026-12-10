@@ -179,7 +179,7 @@ RECENTLY FINISHED
 - An unread row shows the leading symbol in the accent color and a bold title. This matches the unread dot and the bold title in Recently finished. A read row shows the symbol in the secondary color and a regular title.
 - Line 2 is the folder name and the command text in a monospaced font. When the session has more commands, line 2 ends with "+N".
 - The trailing text is the run time of the oldest command.
-- The tooltip shows each command on its own line with its run time.
+- The tooltip shows each command on its own line with its run time. A command text longer than 200 characters is cut to 200 characters with "…" at the end. The VoiceOver label of the command uses the same cut text.
 
 ### Terminal row style
 
@@ -189,7 +189,7 @@ RECENTLY FINISHED
 - The trailing items are the run time and a small "Stop…" button with a destructive tint.
 - The row has a light background tint. Thus it is clearly different from session rows.
 - A click on the row, but not on Stop, brings the Claude app to the front. A click on Stop does not do this.
-- The tooltip shows the full command text.
+- The tooltip shows the command text. A text longer than 200 characters is cut to 200 characters with "…" at the end. The VoiceOver labels of the row and of Stop use the same cut text.
 
 ### Side chat style
 
@@ -205,6 +205,7 @@ This style applies to rows in Running, Background, and Recently finished.
 1. A click on Stop closes the panel. Hover is suspended with `HoverPresenter.suspend()` while the confirmation shows.
 2. The app shows a standard macOS alert:
    - Message: Stop "`<command>`"?
+   - `<command>` is the command text. A text longer than 200 characters is cut to 200 characters with "…" at the end.
    - Informative text: Claude Monitor sends Ctrl+C to this command in a Terminal tab of the Claude app, in the folder `<folder>`. The command can lose work that it did not save.
    - Buttons: "Stop" with a destructive style, and "Cancel". "Cancel" is the default button. Esc also cancels.
 3. When the alert closes, the app gives the focus back to the app that was in front before the alert.
