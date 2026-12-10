@@ -26,6 +26,16 @@ enum PanelMetrics {
     }
 }
 
+/// The limit of the command text in the Stop alert, the tooltips, and the VoiceOver labels.
+enum CommandTextLimit {
+    static let maxLength = 200
+
+    /// The text, cut to `maxLength` characters with "…" at the end.
+    static func shortened(_ text: String) -> String {
+        text.count > maxLength ? String(text.prefix(maxLength)) + "…" : text
+    }
+}
+
 struct PanelActions {
     var openSession: (SessionID, SessionOpenTarget) -> Void
     var activateClaude: () -> Void
@@ -248,7 +258,9 @@ private struct BackgroundSectionView: View {
 
     private func tooltip(for row: BackgroundSessionRow) -> String {
         row.commands
-            .map { "\(TimeText.duration(now.timeIntervalSince($0.startedAt))) · \($0.text)" }
+            .map { command in
+                "\(TimeText.duration(now.timeIntervalSince(command.startedAt))) · \(CommandTextLimit.shortened(command.text))"
+            }
             .joined(separator: "\n")
     }
 }
@@ -324,6 +336,7 @@ private struct TerminalRow: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
+            .help(CommandTextLimit.shortened(command.text))
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Brings the Claude app to the front")
             .accessibilityAction { activateClaude() }
@@ -333,7 +346,8 @@ private struct TerminalRow: View {
                 .tint(.red)
                 .foregroundStyle(.red)
                 .fixedSize()
-                .accessibilityLabel("Stop command")
+                .help("Sends Ctrl+C to this command after you confirm")
+                .accessibilityLabel("Stop \(CommandTextLimit.shortened(command.text))")
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,7 +361,6 @@ private struct TerminalRow: View {
         .padding(.horizontal, 6)
         .frame(height: PanelMetrics.rowHeight)
         .onHover { isHovered = $0 }
-        .help(command.text)
     }
 }
 

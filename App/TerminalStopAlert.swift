@@ -9,7 +9,7 @@ enum TerminalStopAlert {
     static func confirm(_ command: TerminalCommand) -> Bool {
         let folder = command.folderName.isEmpty ? "" : ", in the folder \(command.folderName)"
         let alert = NSAlert()
-        alert.messageText = "Stop \"\(shortened(command.text))\"?"
+        alert.messageText = "Stop \"\(CommandTextLimit.shortened(command.text))\"?"
         alert.informativeText = "Claude Monitor sends Ctrl+C to this command in a Terminal tab of the Claude app\(folder). The command can lose work that it did not save."
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
         alert.addButton(withTitle: "Stop").hasDestructiveAction = true
@@ -22,11 +22,5 @@ enum TerminalStopAlert {
         }
         defer { escapeMonitor.map(NSEvent.removeMonitor) }
         return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    private static let maxCommandLength = 200
-
-    private static func shortened(_ text: String) -> String {
-        text.count > maxCommandLength ? String(text.prefix(maxCommandLength)) + "…" : text
     }
 }
