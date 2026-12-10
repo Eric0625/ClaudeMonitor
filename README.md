@@ -23,7 +23,7 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
 - A session row in "Background" shows an accent color symbol and a bold title until you open the session after its turn ended.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
-- The app reads local files, and the command lines and folders of the commands that Claude Code sessions and Terminal tabs of the Claude app run. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
+- The app reads local files. It also reads the command lines of the processes that Claude Code sessions start, and the command lines and folders of the commands in Terminal tabs of the Claude app. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
 
 ## Install
 
