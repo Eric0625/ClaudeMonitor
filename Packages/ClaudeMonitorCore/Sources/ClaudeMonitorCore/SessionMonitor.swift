@@ -56,6 +56,9 @@ public final class SessionMonitor {
     @ObservationIgnored private let isClaudeFrontmost: @MainActor () -> Bool
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let focusDwellInterval: TimeInterval
+    @ObservationIgnored private let scanner: BackgroundCommandScanner
+    @ObservationIgnored private let claudeAppProcessIDs: @MainActor () -> [Int32]
+    @ObservationIgnored private var backgroundScan = BackgroundScan(commandsBySessionPID: [:], terminals: [])
     @ObservationIgnored private var formatSupport = SessionFormatSupport.supported
     /// The end time of the latest turn that the user saw, for each session.
     @ObservationIgnored private var viewedTurnEnds: [SessionID: Date] = [:]
@@ -88,16 +91,20 @@ public final class SessionMonitor {
     public convenience init(
         configuration: Configuration,
         processInspector: ProcessInspector,
+        processTable: ProcessTable,
         notificationPoster: NotificationPosting,
         now: @escaping @MainActor () -> Date,
-        isClaudeFrontmost: @escaping @MainActor () -> Bool
+        isClaudeFrontmost: @escaping @MainActor () -> Bool,
+        claudeAppProcessIDs: @escaping @MainActor () -> [Int32]
     ) {
         self.init(
             configuration: configuration,
             processInspector: processInspector,
+            processTable: processTable,
             notificationPoster: notificationPoster,
             now: now,
             isClaudeFrontmost: isClaudeFrontmost,
+            claudeAppProcessIDs: claudeAppProcessIDs,
             metadataFileManager: .default
         )
     }
@@ -105,11 +112,15 @@ public final class SessionMonitor {
     init(
         configuration: Configuration,
         processInspector: ProcessInspector,
+        processTable: ProcessTable,
         notificationPoster: NotificationPosting,
         now: @escaping @MainActor () -> Date,
         isClaudeFrontmost: @escaping @MainActor () -> Bool,
+        claudeAppProcessIDs: @escaping @MainActor () -> [Int32],
         metadataFileManager: FileManager
     ) {
+        scanner = BackgroundCommandScanner(processTable: processTable)
+        self.claudeAppProcessIDs = claudeAppProcessIDs
         self.isClaudeFrontmost = isClaudeFrontmost
         self.now = now
         focusDwellInterval = configuration.focusDwellInterval
@@ -131,6 +142,8 @@ public final class SessionMonitor {
     public func refresh() -> [SessionEvent] {
         let scan = reader.read()
         let events = store.apply(filter.liveSessions(from: scan.records))
+        let idleSessionPIDs = store.sessions.values.filter { $0.record.status == .idle }.map(\.record.pid)
+        backgroundScan = scanner.scan(idleSessionPIDs: idleSessionPIDs, claudeAppPIDs: claudeAppProcessIDs())
         let shown = updateFocusCandidates()
         let seenIDs = markTurnsSeenAsTheyEnded(events)
         // The user saw these turns end in Claude.
@@ -149,6 +162,14 @@ public final class SessionMonitor {
         guard let turn = store.recentTurns.first(where: { $0.sessionID == id }) else { return }
         viewedTurnEnds[id] = turn.endedAt
         publishPanelState()
+    }
+
+    /// Calls `sendSignal` with the process group ID only when the same group with the same leader is still in the foreground of the Terminal tab and runs the same command text. `sendSignal` returns 0 or an `errno` value.
+    public func interruptTerminalCommand(
+        _ command: TerminalCommand,
+        sendSignal: (Int32) -> Int32
+    ) -> TerminalInterruptResult {
+        scanner.interrupt(command, sendSignal: sendSignal)
     }
 
     /// A side chat opens its parent session, because Claude shows the side chat in the side pane of the parent.
@@ -170,6 +191,14 @@ public final class SessionMonitor {
             return nil
         }
         return parentID
+    }
+
+    /// `nil` for a session that is not a side chat.
+    private func sideChatInfo(for id: SessionID) -> SideChatInfo? {
+        guard let parentID = metadataReader.metadata(for: id)?.sideChatParentID else { return nil }
+        let parent = metadataReader.metadata(for: parentID)
+        let title = parent.flatMap { $0.isArchived ? nil : $0.title?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return SideChatInfo(parentTitle: title?.isEmpty == false ? title : nil)
     }
 
     /// A turn that ends in the session that Claude shows in front is read.
@@ -272,7 +301,9 @@ public final class SessionMonitor {
     private func makePanelState() -> PanelState {
         let running = store.sessions.values.compactMap(runningRow).sorted(by: Self.runningOrder)
         let runningIDs = Set(running.map(\.id))
-        let finishedTurns = store.recentTurns.filter { !runningIDs.contains($0.sessionID) }.prefix(recentlyFinishedLimit)
+        let backgroundSessions = backgroundSessionRows()
+        let hiddenIDs = runningIDs.union(backgroundSessions.map(\.id))
+        let finishedTurns = store.recentTurns.filter { !hiddenIDs.contains($0.sessionID) }.prefix(recentlyFinishedLimit)
         let finished = finishedTurns.map { turn in
             FinishedTurnRow(
                 id: turn.sessionID.rawValue,
@@ -282,7 +313,8 @@ public final class SessionMonitor {
                 endedAt: turn.endedAt,
                 duration: turn.duration,
                 isUnread: isUnread(turn),
-                openTarget: openTarget(for: turn.sessionID)
+                openTarget: openTarget(for: turn.sessionID),
+                sideChat: sideChatInfo(for: turn.sessionID)
             )
         }
 
@@ -302,9 +334,33 @@ public final class SessionMonitor {
             } else {
                 activity = .noSessions
             }
-            icon = StatusIconState(activity: activity, unreadCount: finished.count(where: \.isUnread))
+            icon = StatusIconState(activity: activity, unreadCount: finished.count(where: \.isUnread) + backgroundSessions.count(where: \.isUnread))
         }
-        return PanelState(running: running, recentlyFinished: finished, formatWarning: formatWarning, icon: icon)
+        return PanelState(
+            running: running,
+            background: BackgroundSection(sessions: backgroundSessions, terminals: backgroundScan.terminals),
+            recentlyFinished: finished,
+            formatWarning: formatWarning,
+            icon: icon
+        )
+    }
+
+    private func backgroundSessionRows() -> [BackgroundSessionRow] {
+        store.sessions.values.compactMap { session -> BackgroundSessionRow? in
+            guard let commands = backgroundScan.commandsBySessionPID[session.record.pid], !commands.isEmpty else { return nil }
+            let id = session.record.id
+            let turn = store.recentTurns.first { $0.sessionID == id }
+            return BackgroundSessionRow(
+                id: id,
+                title: title(for: session.record),
+                folderName: session.record.folderName,
+                sideChat: sideChatInfo(for: id),
+                isUnread: turn.map(isUnread) ?? false,
+                commands: commands,
+                openTarget: openTarget(for: id)
+            )
+        }
+        .sorted { ($0.commands[0].startedAt, $0.id.rawValue) < ($1.commands[0].startedAt, $1.id.rawValue) }
     }
 
     private func runningRow(_ session: TrackedSession) -> RunningSessionRow? {
@@ -321,7 +377,8 @@ public final class SessionMonitor {
             folderName: session.record.folderName,
             activity: activity,
             turnStartedAt: session.turnStartedAt,
-            openTarget: openTarget(for: session.record.id)
+            openTarget: openTarget(for: session.record.id),
+            sideChat: sideChatInfo(for: session.record.id)
         )
     }
 

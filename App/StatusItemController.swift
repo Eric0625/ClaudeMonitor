@@ -1,5 +1,6 @@
 import AppKit
 import ClaudeMonitorCore
+import os
 
 /// Owns the menu bar icon, its hover tracking, its menu, and the session panel.
 @MainActor
@@ -12,10 +13,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
     private let launchAtLoginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
     private var renderedIcon: StatusIconState?
+    private let logger = Logger(category: "Background")
 
     init(monitor: SessionMonitor, launchAtLogin: LaunchAtLogin, openSession: @escaping (SessionOpenTarget) -> Void) {
         self.launchAtLogin = launchAtLogin
         var dismissPanel: () -> Void = {}
+        var stopCommand: (TerminalCommand) -> Void = { _ in }
         panelController = SessionPanelController(
             monitor: monitor,
             launchAtLogin: launchAtLogin,
@@ -23,7 +26,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 dismissPanel()
                 monitor?.markViewed(id)
                 openSession(target)
-            }
+            },
+            activateClaude: {
+                dismissPanel()
+                SessionOpener.open(.activateClaude)
+            },
+            stopTerminalCommand: { stopCommand($0) }
         )
         super.init()
 
@@ -32,6 +40,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         self.presenter = presenter
         dismissPanel = { [weak presenter] in presenter?.dismiss() }
+        stopCommand = { [weak self, weak monitor] command in
+            guard let self, let monitor else { return }
+            self.stop(command, monitor: monitor)
+        }
         panelController.onPointerChange = { [weak presenter] inside in
             if inside {
                 presenter?.pointerEntered(.panel)
@@ -155,6 +167,24 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             statusItem.button?.performClick(nil)
         } else {
             presenter?.iconClicked()
+        }
+    }
+
+    private func stop(_ command: TerminalCommand, monitor: SessionMonitor) {
+        presenter?.suspend()
+        defer { presenter?.resume() }
+        guard TerminalStopAlert.confirm(command) else { return }
+        let result = monitor.interruptTerminalCommand(command) { killpg($0, SIGINT) == 0 ? 0 : errno }
+        let pgid = command.group.processGroupID
+        switch result {
+        case .sent:
+            logger.info("Sent SIGINT to process group \(pgid)")
+        case .commandChanged:
+            logger.notice("Sent no signal to process group \(pgid) because the command changed")
+            NSSound.beep()
+        case .failed(let code):
+            logger.error("killpg of process group \(pgid) failed with errno \(code)")
+            NSSound.beep()
         }
     }
 

@@ -20,10 +20,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let monitor = SessionMonitor(
             configuration: SessionMonitor.Configuration(paths: paths),
             processInspector: SystemProcessInspector(),
+            processTable: SystemProcessTable(),
             notificationPoster: notifications,
             now: { Date() },
             isClaudeFrontmost: {
                 NSWorkspace.shared.frontmostApplication?.bundleIdentifier == SessionOpenTarget.claudeBundleIdentifier
+            },
+            claudeAppProcessIDs: {
+                NSRunningApplication.runningApplications(withBundleIdentifier: SessionOpenTarget.claudeBundleIdentifier)
+                    .map(\.processIdentifier)
             }
         )
         self.monitor = monitor

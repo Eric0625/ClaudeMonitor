@@ -43,7 +43,13 @@ final class SessionPanelController {
     private var contentSize = CGSize(width: SessionPanelView.width, height: 120)
     private var pointerTracking: PointerTrackingTarget?
 
-    init(monitor: SessionMonitor, launchAtLogin: LaunchAtLogin, openSession: @escaping (SessionID, SessionOpenTarget) -> Void) {
+    init(
+        monitor: SessionMonitor,
+        launchAtLogin: LaunchAtLogin,
+        openSession: @escaping (SessionID, SessionOpenTarget) -> Void,
+        activateClaude: @escaping () -> Void,
+        stopTerminalCommand: @escaping (TerminalCommand) -> Void
+    ) {
         let effectView = NSVisualEffectView()
         effectView.material = .popover
         effectView.blendingMode = .behindWindow
@@ -57,6 +63,8 @@ final class SessionPanelController {
             layout: layout,
             actions: PanelActions(
                 openSession: openSession,
+                activateClaude: activateClaude,
+                stopTerminalCommand: stopTerminalCommand,
                 quit: { NSApp.terminate(nil) },
                 sizeChanged: { sizeChanged($0) }
             )

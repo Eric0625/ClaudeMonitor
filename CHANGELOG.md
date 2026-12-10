@@ -4,6 +4,17 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+### Added
+
+- A "Background" section in the panel. It shows the sessions whose turn ended while a background command still runs, and the commands that run in a Terminal tab of the Claude app.
+- A Stop button for a command in a Terminal tab of the Claude app. It asks for confirmation and then sends Ctrl+C to the command.
+- A "Side chat" tag on the rows of side chats, with the title of the parent session.
+
+### Changed
+
+- A session with background commands shows in "Background" instead of "Recently finished".
+- The unread badge of the menu bar icon also counts the unread rows in "Background".
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

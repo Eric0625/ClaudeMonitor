@@ -9,6 +9,67 @@ final class FakeProcessInspector: ProcessInspector {
     }
 }
 
+final class FakeProcessTable: ProcessTable {
+    private struct Record {
+        var parent: Int32
+        var entry: ProcessEntry
+        var arguments: [String]?
+        var directory: String?
+    }
+
+    private var records: [Int32: Record] = [:]
+    private(set) var argumentReads: [Int32] = []
+
+    func addProcess(
+        pid: Int32,
+        parent: Int32,
+        startedAt: Date,
+        arguments: [String]?,
+        processGroupID: Int32? = nil,
+        isSessionLeader: Bool = false,
+        terminalForegroundGroupID: Int32? = nil,
+        directory: String? = nil
+    ) {
+        let entry = ProcessEntry(
+            identity: ProcessIdentity(pid: pid, startedAt: startedAt),
+            processGroupID: processGroupID ?? pid,
+            isSessionLeader: isSessionLeader,
+            terminalForegroundGroupID: terminalForegroundGroupID
+        )
+        records[pid] = Record(parent: parent, entry: entry, arguments: arguments, directory: directory)
+    }
+
+    func removeProcess(pid: Int32) {
+        records[pid] = nil
+    }
+
+    func setForegroundGroup(_ groupID: Int32, ofShell pid: Int32) {
+        records[pid]?.entry.terminalForegroundGroupID = groupID
+    }
+
+    /// Changes the arguments and keeps the identity, as `exec` does.
+    func setArguments(_ arguments: [String]?, ofProcess pid: Int32) {
+        records[pid]?.arguments = arguments
+    }
+
+    func childPIDs(of pid: Int32) -> [Int32] {
+        records.filter { $0.value.parent == pid }.map(\.key).sorted()
+    }
+
+    func entry(pid: Int32) -> ProcessEntry? {
+        records[pid]?.entry
+    }
+
+    func arguments(pid: Int32) -> [String]? {
+        argumentReads.append(pid)
+        return records[pid]?.arguments
+    }
+
+    func currentDirectory(pid: Int32) -> String? {
+        records[pid]?.directory
+    }
+}
+
 final class RecordingNotificationPoster: NotificationPosting {
     private(set) var posted: [TurnNotification] = []
 
@@ -39,19 +100,30 @@ final class FrontmostState {
     var isClaudeFrontmost = false
 }
 
+final class ClaudeAppState {
+    var pids: [Int32] = []
+}
+
 /// A monitor that reads a fixture folder, with a fake process table and notification center.
 @MainActor
 final class MonitorHarness {
     let folder: FixtureFolder
     let processes = FakeProcessInspector()
+    let processTable = FakeProcessTable()
     let notifications = RecordingNotificationPoster()
     let clock = TestClock(now: Fixture.baseTime)
     let frontmost = FrontmostState()
+    private let claudeAppState = ClaudeAppState()
     let monitor: SessionMonitor
 
     var isClaudeFrontmost: Bool {
         get { frontmost.isClaudeFrontmost }
         set { frontmost.isClaudeFrontmost = newValue }
+    }
+
+    var claudeAppPIDs: [Int32] {
+        get { claudeAppState.pids }
+        set { claudeAppState.pids = newValue }
     }
 
     init(
@@ -63,6 +135,7 @@ final class MonitorHarness {
         self.folder = folder
         let clock = self.clock
         let frontmost = self.frontmost
+        let claudeAppState = self.claudeAppState
         monitor = SessionMonitor(
             configuration: SessionMonitor.Configuration(
                 sessionsDirectory: folder.sessionsDirectory,
@@ -71,9 +144,11 @@ final class MonitorHarness {
                 metadataReloadInterval: metadataReloadInterval
             ),
             processInspector: processes,
+            processTable: processTable,
             notificationPoster: notifications,
             now: { clock.now },
             isClaudeFrontmost: { frontmost.isClaudeFrontmost },
+            claudeAppProcessIDs: { claudeAppState.pids },
             metadataFileManager: metadataFileManager
         )
     }
@@ -99,6 +174,14 @@ final class MonitorHarness {
         }
         try folder.writeSession(fixture, pid: pid, overrides: values)
         processes.startTimes[pid] = Fixture.processStart
+    }
+
+    /// Adds a Claude Code shell as a child of the session process, with its start `seconds` after the fixture base time.
+    func addClaudeShell(sessionPID: Int32, shellPID: Int32, command: String, startedAt seconds: TimeInterval) {
+        processTable.addProcess(
+            pid: shellPID, parent: sessionPID, startedAt: Fixture.date(seconds),
+            arguments: Fixture.claudeShellArguments(command: command)
+        )
     }
 
     /// Writes `busy` at `start` and `idle` at `end`, with a read after each write.

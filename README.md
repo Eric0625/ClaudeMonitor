@@ -10,14 +10,21 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
   | Dimmed sparkle | No session runs and no session is unread. |
   | Sparkle and a number | The number of running sessions. |
   | Raised hand and a number | One or more sessions wait for you. The number is the count of all running sessions. |
-  | Bell and a red badge with a number | The number of unread rows in "Recently finished". It shows next to the sparkle or the raised hand, or alone when no session runs. |
+  | Bell and a red badge with a number | The number of unread rows in "Recently finished" and "Background". It shows next to the sparkle or the raised hand, or alone when no session runs. |
   | Warning triangle | At least one session file has an unknown format and no session file has a known format. The icon then shows no number, no bell, and no badge. |
-- When the pointer stays on the icon, or when you click the icon, a panel shows the running sessions and the recently finished sessions.
+- When the pointer stays on the icon, or when you click the icon, a panel shows the running sessions, the sessions with background commands, and the recently finished sessions.
 - Right-click or Control-click the icon to show a menu with the app version, **Launch at Login**, and **Quit Claude Monitor**.
 - "Recently finished" shows the latest completed turn of each session, for the 10 most recent sessions. A session that starts a new turn moves to "Running". Thus each session shows only one time.
+- "Background" shows two kinds of rows:
+  - A session row. It shows a session whose turn ended while a background command still runs. The row shows the session title, the oldest command, and its run time. When the session has more commands, the row shows "+" and the number of the other commands. A session with background commands moves from "Recently finished" to "Background". It goes back to "Recently finished" when its last background command stops. A click on the row opens the session.
+  - A Terminal row. It shows a command that runs in the foreground of a Terminal tab of the Claude app, with its folder and run time. A click on the row brings the Claude app to the front.
+- A Terminal row has a **Stop…** button. The button opens an alert. When you select **Stop** in the alert, the app sends Ctrl+C (`SIGINT`) to the command. If the command ended or changed before you selected **Stop**, for example when the next command of the same job started, the app sends no signal and plays the alert sound. When you select **Cancel**, the app sends nothing. After the alert closes, the app that was in front before the alert gets the focus back. A command can ignore Ctrl+C. Then its row stays, and you can use **Stop…** again.
+- The alert, the tooltips, and the VoiceOver labels of the rows in "Background" show at most 200 characters of a command, with "…" at the end of a longer command.
+- A side chat shows the tag "Side chat" in its row. Its second line shows "in" and the title of its parent session. When the parent session is unknown or archived, or its title is empty, the second line shows the folder name.
+- A session row in "Background" shows an accent color symbol and a bold title until you open the session after its turn ended.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
-- The app only reads local files. It does not send data over the network.
+- The app reads local files. It also reads the command lines of the processes that Claude Code sessions start, and the command lines and folders of the commands in Terminal tabs of the Claude app. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
 
 ## Install
 
@@ -134,10 +141,16 @@ In Xcode, select **Product > Test** (the `ClaudeMonitor` scheme includes the pac
 xcodebuild -project ClaudeMonitor.xcodeproj -scheme ClaudeMonitor -derivedDataPath build/DerivedData test
 ```
 
-The tests read fixture folders, not your real `~/.claude`. They replace the process table, the clock, and the notification center with fakes. The behavior scenarios have one test each:
+The tests read fixture folders, not your real `~/.claude`. Most tests replace the process table, the clock, and the notification center with fakes. The tests in `SystemProcessTableTests.swift` and `PseudoTerminalCommandTests.swift` start real child processes. `PseudoTerminalCommandTests.swift` sends Ctrl+C (`SIGINT`) to a process group that it starts, and stops all its processes at the end. It sends no signal to other processes. The behavior scenarios have one test each:
 
 - `BehaviorScenarioTests.swift`: turns, waits, process liveness, partial files, and titles.
 - `UnreadTurnTests.swift`: unread rows and the unread count on the icon.
+- `BackgroundRowTests.swift`: session rows and Terminal rows in "Background", and the moves between "Background" and the other sections.
+- `SideChatRowTests.swift`: the side chat data of the rows in all sections.
+- `BackgroundCommandScannerTests.swift`: the scan for background commands and Terminal commands, and the checks before Stop sends a signal, with a fake process table.
+- `CommandTextTests.swift`: the command text of a Claude Code shell and of a Terminal command.
+- `SystemProcessTableTests.swift`: the child processes, arguments, folders, and terminals that the kernel gives for real processes.
+- `PseudoTerminalCommandTests.swift`: Terminal commands of real shells on pseudo terminals, Stop on a real process group, and a command that ignores Ctrl+C.
 
 ## Notifications
 
@@ -198,6 +211,29 @@ These files can be large. The app finds a file by name and caches its path. It r
 
 When the app starts, it reads the files that changed last to find the session that Claude shows. It reads 50 files at most.
 
+### Processes
+
+The "Background" section reads the process table. Anthropic does not document these process shapes. They were verified on 2026-12-10 with Claude Code 2.1.335 and 2.1.337 and the Claude desktop app of that date. A change in a later version can hide rows. Before Stop sends a signal, the app checks the shell, the process group, its leader, and the command text again.
+
+A background command of a session has this shape:
+
+- The session has the status `idle`. During a turn, a foreground command and a background command have the same shape. Thus the app ignores sessions with a running turn.
+- The command runs in a shell that is a direct child of the session process. The shell has a `-c` script that sources a file in `~/.claude/shell-snapshots/` and contains `eval '`:
+
+  ```
+  /bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-<id>.sh 2>/dev/null || true && ... && eval '<command>' < /dev/null && pwd -P >| /tmp/claude-<id>-cwd
+  ```
+
+- The row shows the argument of `eval` on one line. Claude Code 2.1.337 writes each `'` in the command as `'"'"'`. The app also reads the older form `'\''`.
+- The run time starts when the shell starts.
+
+A Terminal command has this shape:
+
+- The shell of a Terminal tab is `/bin/zsh -l` on a `ttys` device, and it leads its own process session. Its parent is a `Claude Helper` process (utility type `NodeService`). The parent of that helper is the main process of the Claude app (`com.anthropic.claudefordesktop`). Thus the app looks at the child processes of the Claude app and at their child processes.
+- The foreground process group of the terminal is the command. When it is the process group of the shell, the tab is idle.
+- The leader of the foreground process group gives the text, the folder, and the start time. When the leader has the same arguments as the shell, it is a subshell, for example for `(cd app && npm start; echo done)`. Then the text comes from the oldest direct child of the leader in the same process group.
+- A session process has the parent `Claude.app/Contents/Helpers/disclaimer` and no controlling terminal. Thus the shells of sessions never show as Terminal commands.
+
 ### Unread turns
 
 A finished turn is unread when it ended after both of these times:
@@ -242,7 +278,7 @@ The app must read two folders that belong to other apps:
 - `~/.claude/sessions`, which Claude Code writes.
 - `~/Library/Application Support/Claude/claude-code-sessions`, which the Claude app writes.
 
-A sandboxed app cannot read these folders without a file dialog each time. Thus the app has no sandbox, and it cannot go to the Mac App Store. Distribute it with Developer ID and notarization. The app uses the hardened runtime. It only reads files. It does not write to these folders.
+A sandboxed app cannot read these folders without a file dialog each time. The app also reads the arguments and the folders of other processes with `sysctl` and `libproc`. After you confirm **Stop**, it sends `SIGINT` to a Terminal command with `killpg`. A sandboxed app cannot do these things. Thus the app has no sandbox, and it cannot go to the Mac App Store. Distribute it with Developer ID and notarization. The app uses the hardened runtime. It does not write to these folders.
 
 ## Publish a release
 
@@ -406,6 +442,7 @@ Files in `App/`:
 | `UnreadBadge.swift` | The bell and the red unread badge in the menu bar. |
 | `SessionPanelController.swift` | The non-activating `NSPanel` below the icon. |
 | `SessionPanelView.swift` | The SwiftUI content of the panel. |
+| `TerminalStopAlert.swift` | The confirmation alert of **Stop…**. |
 | `UserNotificationPoster.swift` | Posts notifications and handles clicks on them. |
 | `SessionOpener.swift` | Opens a session in the Claude app. |
 | `LaunchAtLogin.swift` | The **Launch at Login** setting. |
@@ -422,6 +459,9 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
 | `SessionRecord.swift` | `SessionRecord`, `SessionID`, and `SessionSurface`. |
 | `SessionStatus.swift` | `SessionStatus` and `WaitingReason`. |
 | `ProcessInspector.swift` | The liveness check of a session process. |
+| `ProcessTable.swift` | The kernel data of each process, and the identity of a process from its PID and start time. |
+| `CommandText.swift` | The one-line command text of a Claude Code shell or a Terminal command. |
+| `BackgroundCommandScanner.swift` | Finds the background commands of sessions and the Terminal commands, and sends the interrupt after a check. |
 | `LiveSessionFilter.swift` | Keeps the records of live processes on visible surfaces, one record for each session. |
 | `SessionStore.swift` | The only owner of state transitions. Finds completed turns. |
 | `DesktopMetadataReader.swift` | Reads the desktop session metadata. |
@@ -443,6 +483,8 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
   - When the Claude app shows more than one session, for example in split view, a turn that ends in a session that you did not open last stays unread.
   - When Claude is the frontmost app but shows a different screen, for example its settings, or shows no window, for example after you closed or minimized it, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
   - When you open a side chat as a normal session in the main pane of the Claude app, the app counts it as its parent session. Thus the app thinks that Claude still shows the session that you opened before the side chat. A turn that ends in that session is read with no notification, and an unread turn of that session becomes read after 7 seconds. A turn that ends in the side chat is read only when you opened its parent just before the side chat.
+- A Terminal command shows no row when the first process of its foreground pipeline has ended, for example `cat x | server` after `cat` ends.
+- When a Terminal command is a subshell in a subshell, for example `((npm start; echo a); echo b)`, its row shows the command line of the shell.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.
 - When the first read of a turn shows `waiting`, the app uses the start of the wait as the turn start. The time since the turn started and the duration are then too short.
 - A change from an unknown status to `idle` is not a completed turn, unless the app saw `busy` or `waiting` before it. This prevents false notifications for states that are not turns.
