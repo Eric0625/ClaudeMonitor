@@ -149,7 +149,7 @@ The tests read fixture folders, not your real `~/.claude`. Most tests replace th
 - `BackgroundCommandScannerTests.swift`: the scan for background commands and Terminal commands, and the checks before Stop sends a signal, with a fake process table.
 - `CommandTextTests.swift`: the command text of a Claude Code shell and of a Terminal command.
 - `SystemProcessTableTests.swift`: the child processes, arguments, folders, and terminals that the kernel gives for real processes.
-- `PseudoTerminalCommandTests.swift`: Terminal commands of real shells on pseudo terminals, and Stop on a real process group.
+- `PseudoTerminalCommandTests.swift`: Terminal commands of real shells on pseudo terminals, Stop on a real process group, and a command that ignores Ctrl+C.
 
 ## Notifications
 

@@ -227,7 +227,7 @@ The identity check in step 4 is Core logic with unit tests. The alert and the si
 
 ## Behavior scenarios
 
-These scenarios become tests before the production code changes. Scenarios 1 to 8 and 10 to 17 are Core tests with a fake process table. Scenario 9 and the alert text are checked by hand in a Debug build.
+These scenarios become tests before the production code changes. Scenarios 1 to 8 and 10 to 17 are Core tests with a fake process table. Scenario 12 also has a Core test with a real shell on a pseudo terminal. Scenario 9 and the alert text are checked by hand in a Debug build.
 
 1. Given a desktop session with the status `idle` and a child shell that runs `eval 'sleep 600'`, when the monitor refreshes, then Background shows one session row with the session title, the command `sleep 600`, the run time from the shell start, and no Stop button. Recently finished does not show the session.
 2. Given that session is a side chat and its parent is not archived, when the monitor refreshes, then the row has the side chat data with the parent title, and its open target is the parent session.

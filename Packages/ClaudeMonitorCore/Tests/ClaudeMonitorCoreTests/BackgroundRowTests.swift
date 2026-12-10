@@ -131,7 +131,7 @@ struct BackgroundRowTests {
         #expect(harness.monitor.panelState.background.terminals.map(\.text) == ["npm run start"])
     }
 
-    @Test func ignoredInterruptKeepsTerminalRow() throws {
+    @Test func sentInterruptKeepsTerminalRowUntilProcessTableChanges() throws {
         let harness = try MonitorHarness()
         harness.claudeAppPIDs = [1]
         addTerminal(harness)
@@ -142,7 +142,13 @@ struct BackgroundRowTests {
         harness.refresh()
 
         #expect(result == .sent)
-        #expect(harness.monitor.panelState.background.terminals.count == 1)
+        #expect(harness.monitor.panelState.background.terminals == [command])
+
+        harness.processTable.removeProcess(pid: 40)
+        harness.processTable.setForegroundGroup(3, ofShell: 3)
+        harness.refresh()
+
+        #expect(harness.monitor.panelState.background.terminals.isEmpty)
     }
 
     @Test func backgroundRowKeepsUnreadTurn() throws {

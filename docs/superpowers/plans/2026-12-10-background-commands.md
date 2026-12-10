@@ -453,8 +453,8 @@ func sessionInTurnHasNoBackgroundRow(status: String)            // scenario 3
     #expect(state.recentlyFinished.first?.isUnread == true)
 @Test func terminalCommandShowsInBackground()                    // scenario 7: claudeAppPIDs = [1]
     #expect(state.background.terminals.map(\.text) == ["npm run start"])
-@Test func ignoredInterruptKeepsTerminalRow()                   // scenario 12: interruptTerminalCommand returns .sent, the fake process stays
-    #expect(state.background.terminals.count == 1)
+@Test func sentInterruptKeepsTerminalRowUntilProcessTableChanges() // scenario 12: interruptTerminalCommand returns .sent, the fake process stays, then goes
+    #expect(state.background.terminals == [command])
 @Test func backgroundRowKeepsUnreadTurn()                       // scenario 14
     #expect(state.background.sessions.first?.isUnread == true)
 @Test func openingBackgroundRowMarksTurnRead()                  // scenario 15: monitor.markViewed(busyID)

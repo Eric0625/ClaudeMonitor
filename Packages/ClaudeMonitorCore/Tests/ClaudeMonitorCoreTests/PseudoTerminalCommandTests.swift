@@ -26,6 +26,27 @@ struct PseudoTerminalCommandTests {
         #expect(waitUntil { foregroundArguments(of: shell) == ["/bin/sleep", "31"] })
     }
 
+    @Test func commandThatIgnoresInterruptKeepsItsTerminalCommand() throws {
+        let script = try startShell(#"set -m; trap "" INT; /bin/sleep 30; /bin/sleep 31"#)
+        defer { ProcessTree.end(script) }
+        let shell = try #require(waitForShell(of: script))
+        try #require(waitUntil { foregroundArguments(of: shell) == ["/bin/sleep", "30"] })
+        let scanner = BackgroundCommandScanner(processTable: table)
+        let command = try #require(terminalCommand(ofShell: shell, scanner: scanner))
+        try #require(command.text == "sleep 30")
+        try #require(table.childPIDs(of: shell).contains(command.group.processGroupID))
+
+        let result = scanner.interrupt(command) { group in
+            killpg(group, SIGINT) == 0 ? 0 : errno
+        }
+        Thread.sleep(forTimeInterval: 0.3)
+
+        #expect(result == .sent)
+        let current = terminalCommand(ofShell: shell, scanner: scanner)
+        #expect(current?.group == command.group)
+        #expect(current?.text == "sleep 30")
+    }
+
     @Test func interruptSkipsSubshellJobWhoseCommandChanged() throws {
         let script = try startShell("set -m; (/bin/sleep 600; /bin/sleep 30; true); true")
         defer { ProcessTree.end(script) }
