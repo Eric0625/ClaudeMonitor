@@ -83,7 +83,12 @@ For each tracked desktop session, do these steps:
 1. Use only sessions with the status `idle`. During a turn, a foreground command and a background command have the same process shape. Thus the app cannot tell them apart.
 2. List the direct child processes of the session process.
 3. Keep a child only if it is a shell with a `-c` script that sources a file in `~/.claude/shell-snapshots/` and contains `eval '`. Ignore other children, such as `mcpbridge` and `git`.
-4. Get the command text from the `eval '...'` part of the script. Change each `'\''` back to `'`. Change line breaks and repeated spaces to one space. If the text cannot be found, use the text "Background command".
+4. Get the command text from the argument of `eval`. Read the text after `eval ` as one POSIX shell word, up to the first space, tab, or line break that is not in quotes:
+   - In single quotes, all text up to the next `'` is literal.
+   - In double quotes, a backslash before `"`, `\`, `$`, or a backtick gives that character. Other backslashes stay.
+   - Out of quotes, a backslash gives the next character. All other characters are literal.
+
+   Thus both escape forms of a `'` in the command give `'`: `'"'"'`, which Claude Code 2.1.337 writes, and the older form `'\''`. Change line breaks and repeated spaces to one space. If a quote is not closed or the text is empty, use the text "Background command".
 5. Use the start time of the shell as the start of the command.
 
 Verified shape, for reference:
@@ -91,6 +96,8 @@ Verified shape, for reference:
 ```
 /bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-<id>.sh 2>/dev/null || true && ... && eval '<command>' < /dev/null && pwd -P >| /tmp/claude-<id>-cwd
 ```
+
+In `<command>`, Claude Code 2.1.337 writes each `'` as `'"'"'`. For example, `echo 'done'` shows as `eval 'echo '"'"'done'"'"''`.
 
 The output of a background command goes to `/private/tmp/claude-<uid>/<project>/<sessionId>/tasks/<taskId>.output`. A foreground command also writes to such a file, and its standard input can also be `/dev/null`. Thus the output file and the standard input do not identify a background command.
 

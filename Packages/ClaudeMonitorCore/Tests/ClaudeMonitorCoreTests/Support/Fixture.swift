@@ -60,9 +60,12 @@ enum Fixture {
         baseTime.addingTimeInterval(seconds)
     }
 
-    /// Arguments of the shell that Claude Code starts for a Bash tool command.
-    static func claudeShellArguments(command: String) -> [String] {
-        let escaped = command.replacingOccurrences(of: "'", with: "'\\''")
+    /// The text that Claude Code 2.1.337 writes for each `'` of a command.
+    static let claudeQuoteEscape = #"'"'"'"#
+
+    /// Arguments of the shell that Claude Code starts for a Bash tool command, with `quoteEscape` for each `'` of the command.
+    static func claudeShellArguments(command: String, quoteEscape: String = claudeQuoteEscape) -> [String] {
+        let escaped = command.replacingOccurrences(of: "'", with: quoteEscape)
         return [
             "/bin/zsh",
             "-c",
