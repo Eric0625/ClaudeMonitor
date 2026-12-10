@@ -286,6 +286,7 @@ private struct BackgroundSessionRowContent: View {
                     Text(first.text)
                         .font(.caption.monospaced())
                         .truncationMode(.tail)
+                        .accessibilityLabel(CommandTextLimit.shortened(first.text))
                     if row.commands.count > 1 {
                         Text("+\(row.commands.count - 1)")
                             .fixedSize()
@@ -324,6 +325,7 @@ private struct TerminalRow: View {
                         .font(.body.monospaced())
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .accessibilityLabel(CommandTextLimit.shortened(command.text))
                     Text(command.folderName.isEmpty ? "Terminal tab" : "Terminal tab · \(command.folderName)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
