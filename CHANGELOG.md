@@ -4,6 +4,8 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-12
+
 ### Added
 
 - A "Background" section in the panel. It shows the sessions whose turn ended while a background command still runs, and the commands that run in a Terminal tab of the Claude app.
@@ -41,6 +43,7 @@ The first release. Claude Monitor needs macOS 14 or later.
 - A warning icon when the session files of Claude Code have a format that the app does not know.
 - **Launch at Login** in the menu of the icon. Right-click the icon to show the menu.
 
-[Unreleased]: https://github.com/Eric0625/ClaudeMonitor/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Eric0625/ClaudeMonitor/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Eric0625/ClaudeMonitor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Eric0625/ClaudeMonitor/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Eric0625/ClaudeMonitor/releases/tag/v1.0.0
