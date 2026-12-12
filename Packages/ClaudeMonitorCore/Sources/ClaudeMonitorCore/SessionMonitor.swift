@@ -308,7 +308,7 @@ public final class SessionMonitor {
             FinishedTurnRow(
                 id: turn.sessionID.rawValue,
                 sessionID: turn.sessionID,
-                title: title(for: turn.record),
+                title: rowTitle(for: turn.record),
                 folderName: turn.record.folderName,
                 endedAt: turn.endedAt,
                 duration: turn.duration,
@@ -352,7 +352,7 @@ public final class SessionMonitor {
             let turn = store.recentTurns.first { $0.sessionID == id }
             return BackgroundSessionRow(
                 id: id,
-                title: title(for: session.record),
+                title: rowTitle(for: session.record),
                 folderName: session.record.folderName,
                 sideChat: sideChatInfo(for: id),
                 isUnread: turn.map(isUnread) ?? false,
@@ -373,7 +373,7 @@ public final class SessionMonitor {
         }
         return RunningSessionRow(
             id: session.record.id,
-            title: title(for: session.record),
+            title: rowTitle(for: session.record),
             folderName: session.record.folderName,
             activity: activity,
             turnStartedAt: session.turnStartedAt,
@@ -396,6 +396,21 @@ public final class SessionMonitor {
         return candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
             ?? "Untitled session"
     }
+
+    /// The title of a panel row. A side chat row has a "Side chat" tag, so its title has no "btw:" prefix.
+    private func rowTitle(for record: SessionRecord) -> String {
+        let title = title(for: record)
+        guard
+            metadataReader.metadata(for: record.id)?.sideChatParentID != nil,
+            title.hasPrefix(Self.sideChatTitlePrefix)
+        else {
+            return title
+        }
+        let rest = title.dropFirst(Self.sideChatTitlePrefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return rest.isEmpty ? title : rest
+    }
+
+    private static let sideChatTitlePrefix = "btw:"
 
     private static func runningOrder(_ lhs: RunningSessionRow, _ rhs: RunningSessionRow) -> Bool {
         if lhs.isWaiting != rhs.isWaiting {

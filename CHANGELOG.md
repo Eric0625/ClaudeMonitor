@@ -4,6 +4,10 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+### Changed
+
+- The row of a side chat shows its title without the "btw:" prefix, because the "Side chat" tag identifies it. Notifications keep the prefix.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
