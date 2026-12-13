@@ -4,6 +4,14 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+### Added
+
+- When the title of a session row does not fit in the panel, the tooltip of the row shows the full title. In "Background", the commands follow the title.
+
+### Fixed
+
+- The tooltips of the panel now show. Before, they did not show because Claude Monitor is never the active app.
+
 ## [1.2.1] - 2026-12-12
 
 ### Changed

@@ -15,6 +15,7 @@ final class SessionPanel: NSPanel {
         level = .statusBar
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
+        allowsToolTipsWhenApplicationIsInactive = true
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
