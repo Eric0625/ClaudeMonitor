@@ -218,7 +218,16 @@ private struct SideChatTag: View {
     }
 }
 
+/// The full title of a row whose title does not fit, else nil.
+private struct TruncatedTitleKey: PreferenceKey {
+    static let defaultValue: String? = nil
+    static func reduce(value: inout String?, nextValue: () -> String?) {
+        value = value ?? nextValue()
+    }
+}
+
 /// Line 1 of a session row, with the side chat tag before the title.
+/// A title that does not fit sets `TruncatedTitleKey`.
 private struct RowTitle: View {
     let title: String
     let sideChat: SideChatInfo?
@@ -229,11 +238,19 @@ private struct RowTitle: View {
             if sideChat != nil {
                 SideChatTag()
             }
-            Text(title)
-                .font(.body.weight(weight))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            ViewThatFits(in: .horizontal) {
+                titleText
+                titleText
+                    .preference(key: TruncatedTitleKey.self, value: title)
+            }
         }
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(.body.weight(weight))
+            .lineLimit(1)
+            .truncationMode(.tail)
     }
 }
 
@@ -247,7 +264,7 @@ private struct BackgroundSectionView: View {
     var body: some View {
         SectionHeader(title: "Background", count: section.rowCount)
         ForEach(section.sessions) { row in
-            SessionRowButton(action: { open(row.id, row.openTarget) }, help: tooltip(for: row)) {
+            SessionRowButton(action: { open(row.id, row.openTarget) }, detail: tooltip(for: row)) {
                 BackgroundSessionRowContent(row: row, now: now)
             }
         }
@@ -474,11 +491,19 @@ private struct FinishedRowContent: View {
     }
 }
 
+/// A clickable session row. Its tooltip shows the full title of a title that does not fit, then `detail`.
+/// With neither, it shows "Open in Claude".
 private struct SessionRowButton<Label: View>: View {
     let action: () -> Void
-    var help = "Open in Claude"
+    var detail: String?
     @ViewBuilder let label: () -> Label
     @State private var isHovered = false
+    @State private var truncatedTitle: String?
+
+    private var help: String {
+        let lines = [truncatedTitle, detail].compactMap { $0 }
+        return lines.isEmpty ? "Open in Claude" : lines.joined(separator: "\n")
+    }
 
     var body: some View {
         Button(action: action) {
@@ -496,6 +521,7 @@ private struct SessionRowButton<Label: View>: View {
         .padding(.horizontal, 6)
         .frame(height: PanelMetrics.rowHeight)
         .onHover { isHovered = $0 }
+        .onPreferenceChange(TruncatedTitleKey.self) { truncatedTitle = $0 }
         .help(help)
         .accessibilityHint("Opens the session in Claude")
     }
