@@ -25,7 +25,7 @@ Claude Monitor is a macOS menu bar app. It shows the state of the Claude Code se
 - A session row in "Background" shows an accent color symbol and a bold title until you open the session after its turn ended.
 - A row in "Recently finished" shows an unread dot in the accent color and a bold title until you open the session after its turn ended. You can open it in the Claude app, or click its row or its notification in Claude Monitor. The turn also becomes read when the Claude app stays in front with that session in its main pane for about 7 seconds.
 - When a session completes a turn, the app shows a macOS notification. See [Notifications](#notifications).
-- The app reads local files. It also reads the command lines of the processes that Claude Code sessions start, and the command lines and folders of the commands in Terminal tabs of the Claude app. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
+- The app reads local files. It also reads the command lines of the processes that Claude Code sessions start, and the command lines and folders of the commands in Terminal tabs of the Claude app. To find the commands that outlive their session process, it reads the path of the output file of each of your processes that has `launchd` as its parent. It does not send data over the network. The app also sends Ctrl+C to a Terminal command, but only after you confirm.
 
 ## Install
 
@@ -150,7 +150,7 @@ The tests read fixture folders, not your real `~/.claude`. Most tests replace th
 - `SideChatRowTests.swift`: the side chat data of the rows in all sections.
 - `BackgroundCommandScannerTests.swift`: the scan for background commands and Terminal commands, and the checks before Stop sends a signal, with a fake process table.
 - `CommandTextTests.swift`: the command text of a Claude Code shell and of a Terminal command.
-- `SystemProcessTableTests.swift`: the child processes, arguments, folders, and terminals that the kernel gives for real processes.
+- `SystemProcessTableTests.swift`: the child processes, arguments, folders, output files, and terminals that the kernel gives for real processes.
 - `PseudoTerminalCommandTests.swift`: Terminal commands of real shells on pseudo terminals, Stop on a real process group, and a command that ignores Ctrl+C.
 
 ## Notifications
@@ -219,7 +219,7 @@ The "Background" section reads the process table. Anthropic does not document th
 A background command of a session has this shape:
 
 - The session has the status `idle`. During a turn, a foreground command and a background command have the same shape. Thus the app ignores sessions with a running turn.
-- The command runs in a shell that is a direct child of the session process. The shell has a `-c` script that sources a file in `~/.claude/shell-snapshots/` and contains `eval '`:
+- The command runs in a shell that is a direct child of the session process, unless it is detached (see below). The shell has a `-c` script that sources a file in `~/.claude/shell-snapshots/` and contains `eval '`:
 
   ```
   /bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-<id>.sh 2>/dev/null || true && ... && eval '<command>' < /dev/null && pwd -P >| /tmp/claude-<id>-cwd
@@ -227,6 +227,12 @@ A background command of a session has this shape:
 
 - The row shows the argument of `eval` on one line. Claude Code 2.1.337 writes each `'` in the command as `'"'"'`. The app also reads the older form `'\''`.
 - The run time starts when the shell starts.
+
+A background command can outlive its session process. For example, when the Claude app installs an update while it is idle, it stops the session processes, keeps their background commands, and starts new session processes. Such a detached command has this shape, verified on 2027-01-01 with Claude Code 2.1.358 and Claude desktop 20.12914.0:
+
+- The parent of its shell is `launchd` (PID 1). The shell has the same `-c` script.
+- The standard output of the shell is the file `<folder>/<sessionId>/tasks/<taskId>.output`. The app shows the command in the session with this `sessionId`.
+- The shell leads its own process group. A command such as `(npm start; echo done) &` can leave a subshell with the same script and the same output file. That subshell stays in the process group of its ended shell. Claude Code does not count it as a background command, and the app ignores it.
 
 A Terminal command has this shape:
 
@@ -484,6 +490,7 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
   - When the Claude app shows more than one session, for example in split view, a turn that ends in a session that you did not open last stays unread.
   - When Claude is the frontmost app but shows a different screen, for example its settings, or shows no window, for example after you closed or minimized it, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
   - When you open a side chat as a normal session in the main pane of the Claude app, the app counts it as its parent session. Thus the app thinks that Claude still shows the session that you opened before the side chat. A turn that ends in that session is read with no notification, and an unread turn of that session becomes read after 7 seconds. A turn that ends in the side chat is read only when you opened its parent just before the side chat.
+- A detached background command shows no row while its session has no running process.
 - A Terminal command shows no row when the first process of its foreground pipeline has ended, for example `cat x | server` after `cat` ends.
 - When a Terminal command is a subshell in a subshell, for example `((npm start; echo a); echo b)`, its row shows the command line of the shell.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.

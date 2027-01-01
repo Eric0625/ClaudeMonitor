@@ -4,6 +4,10 @@ This file lists the notable changes of each Claude Monitor release. The format f
 
 ## [Unreleased]
 
+### Fixed
+
+- A session stays in "Background" when its background command outlives the session process, for example after the Claude app installs an update while it is idle. Before, the session moved out of "Background" while the command still ran.
+
 ## [1.2.2] - 2026-12-13
 
 ### Added

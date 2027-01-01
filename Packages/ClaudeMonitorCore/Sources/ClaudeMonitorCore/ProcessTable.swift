@@ -43,9 +43,11 @@ public protocol ProcessTable {
     func arguments(pid: Int32) -> [String]?
     /// The current folder of the process, or `nil` when the kernel does not give it.
     func currentDirectory(pid: Int32) -> String?
+    /// The path of the file that the process has as its standard output, or `nil` when the standard output is not a file.
+    func standardOutputPath(pid: Int32) -> String?
 }
 
-/// Reads the process table from the kernel with `proc_listchildpids`, `proc_pidinfo`, and `sysctl`.
+/// Reads the process table from the kernel with `proc_listchildpids`, `proc_pidinfo`, `proc_pidfdinfo`, and `sysctl`.
 public struct SystemProcessTable: ProcessTable {
     public init() {}
 
@@ -104,7 +106,18 @@ public struct SystemProcessTable: ProcessTable {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
-        let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { raw in
+        return path(of: info.pvi_cdir)
+    }
+
+    public func standardOutputPath(pid: Int32) -> String? {
+        var info = vnode_fdinfowithpath()
+        let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+        guard proc_pidfdinfo(pid, STDOUT_FILENO, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { return nil }
+        return path(of: info.pvip)
+    }
+
+    private func path(of info: vnode_info_path) -> String? {
+        let path = withUnsafeBytes(of: info.vip_path) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
         return path.isEmpty ? nil : path

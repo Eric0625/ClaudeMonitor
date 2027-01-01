@@ -14,7 +14,7 @@ struct PseudoTerminalCommandTests {
         try #require(waitUntil { foregroundArguments(of: shell) == ["/bin/sleep", "30"] })
 
         let scanner = BackgroundCommandScanner(processTable: table)
-        let terminals = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [getpid()]).terminals
+        let terminals = scanner.scan(idleSessions: [], claudeAppPIDs: [getpid()]).terminals
         let command = try #require(terminals.first { $0.group.shell.pid == shell })
         #expect(command.text == "sleep 30")
         try #require(table.childPIDs(of: shell).contains(command.group.processGroupID))
@@ -100,7 +100,7 @@ struct PseudoTerminalCommandTests {
         })
 
         let terminals = BackgroundCommandScanner(processTable: table)
-            .scan(idleSessionPIDs: [], claudeAppPIDs: [getpid()]).terminals
+            .scan(idleSessions: [], claudeAppPIDs: [getpid()]).terminals
         #expect(terminals.filter { $0.group.shell.pid == shell }.map(\.text) == ["sleep 20"])
     }
 
@@ -129,7 +129,7 @@ struct PseudoTerminalCommandTests {
     }
 
     private func terminalCommand(ofShell shell: Int32, scanner: BackgroundCommandScanner) -> TerminalCommand? {
-        scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [getpid()]).terminals.first { $0.group.shell.pid == shell }
+        scanner.scan(idleSessions: [], claudeAppPIDs: [getpid()]).terminals.first { $0.group.shell.pid == shell }
     }
 
     /// The arguments of the leader of the foreground process group of the shell's terminal.

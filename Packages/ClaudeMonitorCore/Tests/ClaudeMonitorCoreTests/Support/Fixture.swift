@@ -6,6 +6,8 @@ enum Fixture {
 
     static let idleSessionID = "local_4e4528cf-0000-4111-a026-d33f3d7bd507"
     static let busySessionID = "local_c0337ec5-0000-4ebc-9aec-589c6c9f2db4"
+    /// `sessionId` of the same session as `busySessionID`.
+    static let busyCodeSessionID = "912bd0fb-0000-4fa5-863a-a6bb7c9707f7"
     static let waitingSessionID = "local_a8d8f3ea-0000-4049-a019-7a9eceea89e4"
     static let unknownStatusSessionID = "local_c78eb17c-0000-481f-9572-238fb1c3830e"
 
@@ -71,6 +73,11 @@ enum Fixture {
             "-c",
             "source /Users/me/.claude/shell-snapshots/snapshot-zsh-1796847230294-rlzhku.sh 2>/dev/null || true && eval '\(escaped)' < /dev/null && pwd -P >| /tmp/claude-bd5f-cwd",
         ]
+    }
+
+    /// The file that gets the output of a Bash tool command, from Claude Code 2.1.358.
+    static func taskOutputPath(sessionId: String, taskId: String = "bq89l9xnm") -> String {
+        "/private/tmp/claude-501/-Users-me-code-web/\(sessionId)/tasks/\(taskId).output"
     }
 
     static let baseTime = Date(timeIntervalSince1970: 1_793_924_000)

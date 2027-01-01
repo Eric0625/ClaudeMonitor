@@ -121,6 +121,44 @@ struct BackgroundRowTests {
         #expect(state.recentlyFinished.first?.isUnread == true)
     }
 
+    @Test func backgroundCommandStaysInBackgroundWhenNewProcessTakesOverSession() throws {
+        let harness = try idleHarness()
+        harness.addClaudeShell(sessionPID: 100, shellPID: 200, command: "sleep 600", startedAt: 50)
+        harness.refresh()
+        let commands = try #require(harness.monitor.panelState.background.sessions.first?.commands)
+
+        harness.processes.startTimes[100] = nil
+        try harness.writeSession("session-busy", pid: 101, status: "idle", at: 60)
+        harness.addDetachedClaudeShell(
+            sessionId: Fixture.busyCodeSessionID, shellPID: 200, command: "sleep 600", startedAt: 50
+        )
+        harness.refresh()
+
+        let state = harness.monitor.panelState
+        #expect(state.background.sessions.map(\.id) == [busyID])
+        #expect(state.background.sessions.first?.commands == commands)
+        #expect(!state.recentlyFinished.map(\.sessionID).contains(busyID))
+
+        harness.processTable.removeProcess(pid: 200)
+        harness.refresh()
+
+        #expect(harness.monitor.panelState.background.isEmpty)
+    }
+
+    @Test(arguments: ["busy", "waiting"])
+    func sessionInTurnHasNoBackgroundRowForDetachedCommand(status: String) throws {
+        let harness = try MonitorHarness()
+        try harness.writeSession("session-busy", pid: 100, status: status, at: 10)
+        harness.addDetachedClaudeShell(
+            sessionId: Fixture.busyCodeSessionID, shellPID: 200, command: "sleep 600", startedAt: 5
+        )
+
+        harness.refresh()
+
+        #expect(harness.monitor.panelState.background.isEmpty)
+        #expect(harness.monitor.panelState.running.map(\.id) == [busyID])
+    }
+
     @Test func terminalCommandShowsInBackground() throws {
         let harness = try MonitorHarness()
         harness.claudeAppPIDs = [1]

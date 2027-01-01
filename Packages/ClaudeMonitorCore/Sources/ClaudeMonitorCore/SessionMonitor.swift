@@ -142,8 +142,9 @@ public final class SessionMonitor {
     public func refresh() -> [SessionEvent] {
         let scan = reader.read()
         let events = store.apply(filter.liveSessions(from: scan.records))
-        let idleSessionPIDs = store.sessions.values.filter { $0.record.status == .idle }.map(\.record.pid)
-        backgroundScan = scanner.scan(idleSessionPIDs: idleSessionPIDs, claudeAppPIDs: claudeAppProcessIDs())
+        let idleSessions = store.sessions.values.map(\.record).filter { $0.status == .idle }
+            .map { SessionProcess(pid: $0.pid, sessionId: $0.sessionId) }
+        backgroundScan = scanner.scan(idleSessions: idleSessions, claudeAppPIDs: claudeAppProcessIDs())
         let shown = updateFocusCandidates()
         let seenIDs = markTurnsSeenAsTheyEnded(events)
         // The user saw these turns end in Claude.
