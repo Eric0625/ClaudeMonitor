@@ -232,7 +232,7 @@ A background command can outlive its session process. For example, when the Clau
 
 - The parent of its shell is `launchd` (PID 1). The shell has the same `-c` script.
 - The standard output of the shell is the file `<folder>/<sessionId>/tasks/<taskId>.output`. The app shows the command in the session with this `sessionId`.
-- The shell leads its own process group. A command such as `(npm start; echo done) &` can leave a subshell with the same script and the same output file. That subshell stays in the process group of its ended shell. Claude Code does not count it as a background command, and the app ignores it.
+- The shell leads its own process group. A command such as `(npm start; echo done) &` can leave a subshell with the same script and the same output file. Without job control, that subshell stays in the process group of its ended shell. Claude Code does not count it as a background command, and the app ignores it.
 
 A Terminal command has this shape:
 
@@ -491,6 +491,8 @@ Files in `Packages/ClaudeMonitorCore/Sources/ClaudeMonitorCore/`:
   - When Claude is the frontmost app but shows a different screen, for example its settings, or shows no window, for example after you closed or minimized it, a turn that ends in the session that you opened last is read. An unread turn of that session also becomes read after 7 seconds.
   - When you open a side chat as a normal session in the main pane of the Claude app, the app counts it as its parent session. Thus the app thinks that Claude still shows the session that you opened before the side chat. A turn that ends in that session is read with no notification, and an unread turn of that session becomes read after 7 seconds. A turn that ends in the side chat is read only when you opened its parent just before the side chat.
 - A detached background command shows no row while its session has no running process.
+- A detached background command shows no row when its session got a new `sessionId` after the command started, for example after `/clear` or a rewind. The path of its output file still has the old `sessionId`.
+- When a command turns on job control in `bash`, for example `set -m; (npm start; echo done) &`, the subshell that it leaves leads its own process group. The app then shows the subshell as a background command.
 - A Terminal command shows no row when the first process of its foreground pipeline has ended, for example `cat x | server` after `cat` ends.
 - When a Terminal command is a subshell in a subshell, for example `((npm start; echo a); echo b)`, its row shows the command line of the shell.
 - When a turn ends and the next turn starts between two reads, the app sees one long turn. The files look the same as a short wait for the user (`busy` to `waiting` to `busy`), which does not end a turn.
