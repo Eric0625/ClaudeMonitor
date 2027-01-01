@@ -12,13 +12,15 @@ private enum GroupChange: CaseIterable {
 
 @Suite struct BackgroundCommandScannerTests {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private let session = SessionProcess(pid: 10, sessionId: "7632f4e4-0000-40b8-831b-10fc79b1785d")
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
 
     private func makeTable() -> FakeProcessTable {
         let table = FakeProcessTable()
-        table.addProcess(pid: 1, parent: 0, startedAt: at(0), arguments: ["Claude"])
-        table.addProcess(pid: 2, parent: 1, startedAt: at(1), arguments: ["Claude Helper"])
-        table.addProcess(pid: 10, parent: 1, startedAt: at(2), arguments: ["claude"])
+        table.addProcess(pid: 1, parent: 0, startedAt: at(0), arguments: ["/sbin/launchd"])
+        table.addProcess(pid: 5, parent: 1, startedAt: at(0), arguments: ["Claude"])
+        table.addProcess(pid: 2, parent: 5, startedAt: at(1), arguments: ["Claude Helper"])
+        table.addProcess(pid: 10, parent: 5, startedAt: at(2), arguments: ["claude"])
         return table
     }
 
@@ -26,6 +28,24 @@ private enum GroupChange: CaseIterable {
         table.addProcess(
             pid: pid, parent: 10, startedAt: startedAt,
             arguments: Fixture.claudeShellArguments(command: command)
+        )
+    }
+
+    private static let taskOutput = Fixture.taskOutputPath(sessionId: "7632f4e4-0000-40b8-831b-10fc79b1785d")
+
+    /// Adds a Claude Code shell with `launchd` as its parent.
+    private func addDetachedShell(
+        _ table: FakeProcessTable,
+        pid: Int32,
+        command: String,
+        startedAt: Date,
+        processGroupID: Int32? = nil,
+        outputPath: String? = taskOutput
+    ) {
+        table.addProcess(
+            pid: pid, parent: 1, startedAt: startedAt,
+            arguments: Fixture.claudeShellArguments(command: command),
+            processGroupID: processGroupID, outputPath: outputPath
         )
     }
 
@@ -51,8 +71,8 @@ private enum GroupChange: CaseIterable {
         )
     }
 
-    private func scan(_ table: FakeProcessTable, apps: [Int32] = [1]) -> BackgroundScan {
-        BackgroundCommandScanner(processTable: table).scan(idleSessionPIDs: [10], claudeAppPIDs: apps)
+    private func scan(_ table: FakeProcessTable, apps: [Int32] = [5]) -> BackgroundScan {
+        BackgroundCommandScanner(processTable: table).scan(idleSessions: [session], claudeAppPIDs: apps)
     }
 
     @Test func keepsOnlyClaudeShellChildren() {
@@ -82,8 +102,8 @@ private enum GroupChange: CaseIterable {
         addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(5))
         table.addProcess(pid: 12, parent: 10, startedAt: at(6), arguments: ["mcpbridge"])
         let scanner = BackgroundCommandScanner(processTable: table)
-        _ = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [1])
-        let second = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [1])
+        _ = scanner.scan(idleSessions: [session], claudeAppPIDs: [5])
+        let second = scanner.scan(idleSessions: [session], claudeAppPIDs: [5])
         #expect(second.commandsBySessionPID[10]?.map(\.text) == ["sleep 600"])
         #expect(table.argumentReads.filter { $0 == 11 }.count == 1)
         #expect(table.argumentReads.filter { $0 == 12 }.count == 1)
@@ -93,11 +113,92 @@ private enum GroupChange: CaseIterable {
         let table = makeTable()
         addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(5))
         let scanner = BackgroundCommandScanner(processTable: table)
-        _ = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [1])
+        _ = scanner.scan(idleSessions: [session], claudeAppPIDs: [5])
         table.removeProcess(pid: 11)
         addClaudeShell(table, pid: 11, command: "sleep 900", startedAt: at(50))
-        let scan = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [1])
+        let scan = scanner.scan(idleSessions: [session], claudeAppPIDs: [5])
         #expect(scan.commandsBySessionPID[10]?.map(\.text) == ["sleep 900"])
+    }
+
+    @Test func detachedShellBelongsToSessionOfItsTaskOutput() {
+        let table = makeTable()
+        let other = SessionProcess(pid: 12, sessionId: "c5d08bfb-0000-441f-803c-7f9127b3e49f")
+        table.addProcess(pid: 12, parent: 5, startedAt: at(2), arguments: ["claude"])
+        addDetachedShell(table, pid: 30, command: "python3 -m http.server", startedAt: at(4))
+        addDetachedShell(
+            table, pid: 31, command: "npm start", startedAt: at(5),
+            outputPath: Fixture.taskOutputPath(sessionId: "c5d08bfb-0000-441f-803c-7f9127b3e49f")
+        )
+
+        let commands = BackgroundCommandScanner(processTable: table)
+            .scan(idleSessions: [session, other], claudeAppPIDs: []).commandsBySessionPID
+
+        #expect(commands == [
+            10: [BackgroundCommand(shell: ProcessIdentity(pid: 30, startedAt: at(4)), text: "python3 -m http.server")],
+            12: [BackgroundCommand(shell: ProcessIdentity(pid: 31, startedAt: at(5)), text: "npm start")],
+        ])
+    }
+
+    @Test func childAndDetachedShellsAreOrderedOldestFirst() {
+        let table = makeTable()
+        addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(20))
+        addDetachedShell(table, pid: 30, command: "tail -f log", startedAt: at(5))
+        addDetachedShell(table, pid: 31, command: "npm start", startedAt: at(30))
+        #expect(scan(table).commandsBySessionPID[10]?.map(\.text) == ["tail -f log", "sleep 600", "npm start"])
+    }
+
+    @Test(arguments: [
+        nil,
+        "/dev/null",
+        "/tmp/server.log",
+        Fixture.taskOutputPath(sessionId: "c5d08bfb-0000-441f-803c-7f9127b3e49f"),
+        "/private/tmp/claude-501/web/7632f4e4-0000-40b8-831b-10fc79b1785d/tasks/server.log",
+        "/private/tmp/claude-501/web/7632f4e4-0000-40b8-831b-10fc79b1785d/results/bq89l9xnm.output",
+        "/private/tmp/claude-501/web/7632f4e4-0000-40b8-831b-10fc79b1785d/tasks/old/bq89l9xnm.output",
+        "bq89l9xnm.output",
+    ])
+    func detachedShellWithoutTaskOutputOfSessionIsIgnored(_ outputPath: String?) {
+        let table = makeTable()
+        addDetachedShell(table, pid: 30, command: "npm start", startedAt: at(4), outputPath: outputPath)
+        #expect(scan(table).commandsBySessionPID.isEmpty)
+    }
+
+    /// A command such as `(npm start; echo done) &` leaves a subshell with the arguments and the output of its Claude Code shell.
+    @Test func subshellThatOutlivesItsShellIsIgnored() {
+        let table = makeTable()
+        addDetachedShell(table, pid: 30, command: "(npm start; echo done) &", startedAt: at(4), processGroupID: 29)
+        #expect(scan(table).commandsBySessionPID.isEmpty)
+    }
+
+    @Test func detachedProcessThatIsNotClaudeShellIsIgnored() {
+        let table = makeTable()
+        table.addProcess(
+            pid: 30, parent: 1, startedAt: at(4), arguments: ["python3", "-m", "http.server"], outputPath: Self.taskOutput
+        )
+        #expect(scan(table).commandsBySessionPID.isEmpty)
+    }
+
+    @Test func sessionWithoutSessionIDHasNoDetachedCommand() {
+        let table = makeTable()
+        addDetachedShell(table, pid: 30, command: "npm start", startedAt: at(4))
+        let scan = BackgroundCommandScanner(processTable: table)
+            .scan(idleSessions: [SessionProcess(pid: 10, sessionId: nil)], claudeAppPIDs: [])
+        #expect(scan.commandsBySessionPID.isEmpty)
+    }
+
+    @Test func readsArgumentsOfDetachedShellOnceAndOfNoOtherLaunchdChild() {
+        let table = makeTable()
+        addDetachedShell(table, pid: 30, command: "npm start", startedAt: at(4))
+        table.addProcess(pid: 31, parent: 1, startedAt: at(4), arguments: ["Mail"], outputPath: "/dev/null")
+        addDetachedShell(
+            table, pid: 32, command: "sleep 600", startedAt: at(4),
+            outputPath: Fixture.taskOutputPath(sessionId: "c5d08bfb-0000-441f-803c-7f9127b3e49f")
+        )
+        let scanner = BackgroundCommandScanner(processTable: table)
+        _ = scanner.scan(idleSessions: [session], claudeAppPIDs: [])
+        let second = scanner.scan(idleSessions: [session], claudeAppPIDs: [])
+        #expect(second.commandsBySessionPID[10]?.map(\.text) == ["npm start"])
+        #expect(table.argumentReads == [30])
     }
 
     @Test func findsTerminalCommandOfClaudeApp() {
@@ -214,8 +315,8 @@ private enum GroupChange: CaseIterable {
         let table = makeTable()
         addTerminal(table)
         let scanner = BackgroundCommandScanner(processTable: table)
-        _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [1])
-        _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [1])
+        _ = scanner.scan(idleSessions: [], claudeAppPIDs: [5])
+        _ = scanner.scan(idleSessions: [], claudeAppPIDs: [5])
         #expect(table.argumentReads.filter { $0 == 40 }.count == 2)
     }
 
@@ -223,9 +324,9 @@ private enum GroupChange: CaseIterable {
         let table = makeTable()
         addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(5))
         let scanner = BackgroundCommandScanner(processTable: table)
-        _ = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
-        _ = scanner.scan(idleSessionPIDs: [], claudeAppPIDs: [])
-        _ = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        _ = scanner.scan(idleSessions: [session], claudeAppPIDs: [])
+        _ = scanner.scan(idleSessions: [], claudeAppPIDs: [])
+        _ = scanner.scan(idleSessions: [session], claudeAppPIDs: [])
         #expect(table.argumentReads.filter { $0 == 11 }.count == 2)
     }
 
@@ -233,16 +334,16 @@ private enum GroupChange: CaseIterable {
         let table = makeTable()
         table.addProcess(pid: 11, parent: 10, startedAt: at(5), arguments: nil)
         let scanner = BackgroundCommandScanner(processTable: table)
-        let first = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        let first = scanner.scan(idleSessions: [session], claudeAppPIDs: [])
         #expect(first.commandsBySessionPID[10] == nil)
         addClaudeShell(table, pid: 11, command: "sleep 600", startedAt: at(5))
-        let second = scanner.scan(idleSessionPIDs: [10], claudeAppPIDs: [])
+        let second = scanner.scan(idleSessions: [session], claudeAppPIDs: [])
         #expect(second.commandsBySessionPID[10]?.map(\.text) == ["sleep 600"])
     }
 
     @Test func findsTerminalShellThatIsDirectChildOfClaudeApp() {
         let table = makeTable()
-        addTerminal(table, parent: 1)
+        addTerminal(table, parent: 5)
         #expect(scan(table).terminals.map(\.group.shell.pid) == [3])
     }
 

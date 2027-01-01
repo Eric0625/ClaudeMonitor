@@ -60,20 +60,46 @@ struct SystemProcessTableTests {
         #expect(table.arguments(pid: pid) == ["", "30"])
     }
 
+    @Test func standardOutputFileIsFound() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SystemProcessTableTests-\(UUID().uuidString).output")
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let sleep = try spawn(
+            "/bin/sleep", ["30"], folder: nil, standardOutput: FileHandle(forWritingTo: file)
+        )
+        defer { ProcessTree.end(sleep) }
+
+        #expect(table.standardOutputPath(pid: sleep.processIdentifier) == realPath(file))
+    }
+
+    @Test func standardOutputPipeHasNoPath() throws {
+        let sleep = try spawn("/bin/sleep", ["30"], folder: nil, standardOutput: Pipe())
+        defer { ProcessTree.end(sleep) }
+
+        #expect(table.standardOutputPath(pid: sleep.processIdentifier) == nil)
+    }
+
     @Test func missingProcessHasNoData() {
         #expect(table.entry(pid: Int32.max) == nil)
         #expect(table.arguments(pid: Int32.max) == nil)
         #expect(table.currentDirectory(pid: Int32.max) == nil)
+        #expect(table.standardOutputPath(pid: Int32.max) == nil)
         #expect(table.childPIDs(of: Int32.max).isEmpty)
     }
 
-    private func spawn(_ path: String, _ arguments: [String], folder: URL?) throws -> Process {
+    private func spawn(
+        _ path: String,
+        _ arguments: [String],
+        folder: URL?,
+        standardOutput: Any = FileHandle.nullDevice
+    ) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
         process.currentDirectoryURL = folder
         process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
+        process.standardOutput = standardOutput
         process.standardError = FileHandle.nullDevice
         try process.run()
         return process

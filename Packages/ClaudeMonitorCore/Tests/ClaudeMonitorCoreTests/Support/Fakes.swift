@@ -15,6 +15,7 @@ final class FakeProcessTable: ProcessTable {
         var entry: ProcessEntry
         var arguments: [String]?
         var directory: String?
+        var outputPath: String?
     }
 
     private var records: [Int32: Record] = [:]
@@ -28,7 +29,8 @@ final class FakeProcessTable: ProcessTable {
         processGroupID: Int32? = nil,
         isSessionLeader: Bool = false,
         terminalForegroundGroupID: Int32? = nil,
-        directory: String? = nil
+        directory: String? = nil,
+        outputPath: String? = nil
     ) {
         let entry = ProcessEntry(
             identity: ProcessIdentity(pid: pid, startedAt: startedAt),
@@ -36,7 +38,7 @@ final class FakeProcessTable: ProcessTable {
             isSessionLeader: isSessionLeader,
             terminalForegroundGroupID: terminalForegroundGroupID
         )
-        records[pid] = Record(parent: parent, entry: entry, arguments: arguments, directory: directory)
+        records[pid] = Record(parent: parent, entry: entry, arguments: arguments, directory: directory, outputPath: outputPath)
     }
 
     func removeProcess(pid: Int32) {
@@ -67,6 +69,10 @@ final class FakeProcessTable: ProcessTable {
 
     func currentDirectory(pid: Int32) -> String? {
         records[pid]?.directory
+    }
+
+    func standardOutputPath(pid: Int32) -> String? {
+        records[pid]?.outputPath
     }
 }
 
@@ -181,6 +187,15 @@ final class MonitorHarness {
         processTable.addProcess(
             pid: shellPID, parent: sessionPID, startedAt: Fixture.date(seconds),
             arguments: Fixture.claudeShellArguments(command: command)
+        )
+    }
+
+    /// Adds a Claude Code shell whose session process ended. Its parent is `launchd`, and its output goes to a task file of the session.
+    func addDetachedClaudeShell(sessionId: String, shellPID: Int32, command: String, startedAt seconds: TimeInterval) {
+        processTable.addProcess(
+            pid: shellPID, parent: 1, startedAt: Fixture.date(seconds),
+            arguments: Fixture.claudeShellArguments(command: command),
+            outputPath: Fixture.taskOutputPath(sessionId: sessionId)
         )
     }
 
